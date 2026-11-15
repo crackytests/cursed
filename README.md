@@ -29,6 +29,7 @@ Lost games from a studio that never existed.
 | CARL DENTON: Deus Ex Nevada | https://crackytests.github.io/cursed/dx/ |
 | VISITOR: The Normalcy | https://crackytests.github.io/cursed/vn/ |
 | CHROME FORCE: Requiem of the Wardragon | https://crackytests.github.io/cursed/cf/ |
+| CHROME FORCE EXTENDED | https://crackytests.github.io/cursed/cfe/ |
 
 **Generation 0 — home computer (HOME-8, 1983, 4 colors per scene)**
 - `orig/` — FACE: BEFORE THE STREAM (the prequel: an illustrated adventure in three acts. Two old versions of the same man build a machine to escape a future that loves its people too much to let them leave. Act I: the house that cares. Act II: two routes, and the Curse. Act III: a piece of each, and the first broadcast. Three endings; design in ORIGIN_DESIGN.md)
@@ -48,6 +49,7 @@ Lost games from a studio that never existed.
 - `stw/` — SAVE THE WORLD: A Pretend Co. Gaiden (16-bit epic RPG: active-time battles, combos, save crystals, an airship on the WORLD-FX scaling chip; out of continuity)
 - `end/` — THE END: A Pretend Co. Gaiden (it plays backwards: from the ending at level 99 back through four shades and plain text to the publisher logo)
 - `cf/` — CHROME FORCE: Requiem of the Wardragon (a Shining Force tactics RPG on the War World long after the War ended everything: chrome centaurs, laser sabers, synthwave cut-in battles; 8 chapters, 32 battles with mid-fight reinforcements, 30 recruits (some hidden indoors), walk-in houses with searchable chests, promotions, an ARCHIVE OF BEFORE where the stream's cast survives only as ruins; design in CF_DESIGN.md)
+- `cfe/` — CHROME FORCE EXTENDED: Requiem of the Wardragon (the remaster, taken to the original Shining Force's scope and look: painted three-frame battle scenes with your unit seen from behind and the enemy facing you, recoloured per character, promoted forms, and painted battle floors; a second town in every chapter, including a town that never stops moving and a capital with a citadel; 34 battles with ride-through goals and countdown hazards; a tourist who's always there first; an inventor who finally flies; AURA, MUDDLE, DISPEL and a cursed ring; an advisor in HQ; design in CFE_DESIGN.md, bot `node tools/cfeplay.js`)
 
 **Generation 3 — HYPER-32 (320×224, early 3D: polygon people over prerendered backdrops)**
 - `carl3/` — CARL 3: Return to Sender (the first HYPER-32 game: early 3D, chunky polygon people over prerendered backdrops, a road trip across Nevada; his explanations become jobs)
