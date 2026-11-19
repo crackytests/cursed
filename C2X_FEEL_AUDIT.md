@@ -128,3 +128,8 @@ So nothing is *crashing* right now: the October repairs hold. What's left is ent
 - `tools/c2xfeel.js`: all 6 plumber carts PASS. Before: SMB reached top speed in 6 frames, stopped in 4 px, no run.
 - `c2xcartcheck.js all`: 675/675 after updating six tests that encoded Carl inputs (walk-only reach, bong attacks). Every one was a test-input change; the game routes they check still hold.
 - Planner (`c2xbfs.js`) gained run-held macros; bot (`c2xplay.js`) stomps foes ahead in plumber carts.
+
+**19 Nov 2026 (later).**
+- Fixed (all carts): a successful boss stomp also cost a heart — Carl still overlaps the boss on the frames after the bounce, while rising, which `bossTouch` counted as contact. Now an 12-frame grace after a bump (`xbonus.js`).
+- Title: hold DOWN + START unlocks the bonus shelf (`XMETA.bonus`, separate from clears).
+- Bot status on the plumber body: smb3 and smw2 full clears; smb clears to 8-2; smw first castle; sml2/smw castle B/smb2 snake/smb 8-2 boss not yet beaten by the bot. Cause: the bot's plumber boss AI (stomp timing onto a 20px moving target), not the bosses — a scripted drop lands the stomp cleanly. sml4 stalls at the fish-on-ledge section (bot swim steering). **Needs a human pass on these four bosses before more bot work.**

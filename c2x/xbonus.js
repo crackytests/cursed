@@ -150,6 +150,7 @@ function bossTouch(B, hb, canBump) {
   if (PL.dead || B.dying || !overlap(PL, hb)) return;
   const atk = PL.star > 0 || ((PL.ball || PL.roll) && RULES.ball) || (PL.vy > 1.5 && PL.y + PL.h - hb.y < 12);
   if (atk && canBump) { if (!(B.bcd > 0)) { B.bcd = 30; B.hit({ bump: 1 }); } PL.vy = RULES.blocks ? -4.2 : -5; PL.vx = (Math.sign(PL.x + 5 - hb.x - hb.w / 2) || -1) * 2.6; PL.roll = 0; PL.ball = RULES.ball ? 1 : 0; return; }
+  if (B.bcd > 18) return; // just bounced off it: still overlapping for a few frames on the way up, that isn't a hit
   ouch(1, 'boss', hb.x + hb.w / 2);
 }
 const clink = b => { sfx('land'); if (b && b.x !== undefined && !FX.some(f => f.s === 'CLINK')) FX.push({ k: 'txt', s: 'CLINK', x: b.x - 10, y: b.y, t: 40 }); };

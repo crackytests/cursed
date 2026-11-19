@@ -211,11 +211,12 @@ function bossKeys() {
       || (((b.st === 'dash' && Math.sign(b.dir) === Math.sign(-dx)) || (b.st === 'shell' && b.sv * dx < 0) || (b.st === 'punch' && b.t > 14)) && adx < 70);
     if (R('!!(RULES.blocks && !RULES.smw2)') && !['bosser', 'bosswart', 'sphinx'].includes(b.id) && !b.id.startsWith('imp')) { // plumbers: no bong. Stomp it
       if (b.st === 'shell') { if (adx < 90 && b.on) k.b = 1; k[away] = adx < 40 ? 1 : 0; return k; } // shells: hop over, stay clear
-      const mv = JSON.parse(R('JSON.stringify([BOSS.vy || 0, BOSS.vx || 0])'));
-      if (b.on && (Math.abs(mv[0]) > .5 || mv[1] * dx < -1.5) && adx < 80) { k[away] = 1; if (danger || (adx < 36 && mv[1] * dx < -1.5)) k.b = 1; return k; } // airborne or darting at us: back off, hop it
-      k[toward] = 1; k.a = 1;
-      if (b.on && (adx < 40 || danger)) k.b = 1;
-      if (!b.on) { k.b = 1; if (adx < 6) delete k[toward]; }
+      const mv = JSON.parse(R('JSON.stringify([BOSS.vy || 0, BOSS.vx || 0, PL.vx])')), grounded = Math.abs(mv[0]) < .5;
+      const side = b.x < b.x0 + 160 ? 1 : -1, spot = b.x + side * 56; // wait on the roomy side, about 3.5 tiles off
+      if (!b.on) { k.b = 1; k[b.x > b.px ? 'right' : 'left'] = adx > 6 ? 1 : 0; return k; } // in the air: steer onto its head
+      if (danger || (mv[1] * dx < -1.5 && adx < 60)) { k.b = 1; k[toward] = 1; return k; } // shots, darts: hop it, over toward it
+      if (grounded && adx < 76) { k[toward] = 1; k.a = 1; if (adx < 52) k.b = 1; return k; } // it landed: go
+      if (Math.abs(spot - b.px) > 8) k[spot > b.px ? 'right' : 'left'] = 1; // airborne: hold the spot
       return k;
     }
     if (danger && b.on) { k.b = 1; if (!b.bong && facing && tap(6)) k.a = 1; return k; }
