@@ -34,8 +34,7 @@ function planRoute(spec) {
   const D = d => d > 0 ? 'right' : 'left';
   const water = LV.def.water !== undefined;
   const macros = [];
-  for (const d of [-1, 1]) {
-    const k = { [D(d)]: 1 };
+  for (const d of [-1, 1]) for (const k of RULES.blocks && !RULES.smb2 && !RULES.smw2 ? [{ [D(d)]: 1 }, { [D(d)]: 1, a: 1 }] : [{ [D(d)]: 1 }]) { // plumbers: walk and run (hold A) variants
     macros.push({ seq: [[40, k]], air: {} });
     macros.push({ seq: [[10, k]], air: {} });
     macros.push({seq:[[1,{}],[40,Object.assign({b:1},k)]],air:k});
@@ -43,7 +42,7 @@ function planRoute(spec) {
     if (hazards.length) for (const wait of [15,40,65,90]) for (const jump of [0,1]) macros.push({seq:[[wait,{}],[40,Object.assign({},k,jump?{b:1}:{})]],air:k});
     // A ledge can require steering and jumping together, with no room for a running approach.
     for (const hold of [4, 12, 40]) macros.push({ seq: [[hold, Object.assign({ b: 1 }, k)]], air: k });
-    for (const run of [0, 14, 30]) for (const hold of [4, 12, 40]) for (const ad of [d, 0, -d]) macros.push({ seq: [[run, k], [hold, Object.assign({ b: 1 }, run ? k : {})]], air: ad ? { [D(ad)]: 1 } : {} });
+    for (const run of RULES.blocks ? [0, 14, 30, 60] : [0, 14, 30]) for (const hold of [4, 12, 40]) for (const ad of [d, 0, -d]) macros.push({ seq: [[run, k], [hold, Object.assign({ b: 1 }, run ? k : {})]], air: ad ? { [D(ad)]: 1 } : {} });
     for (const at of [0, 10, 18]) macros.push({ seq: [[14, k], [at, Object.assign({ b: 1 }, k)], [1, { up: 1, a: 1 }]], air: {} });
     macros.push({ seq: [[1, k], [1, { up: 1, a: 1 }]], air: {} });
     if (ropes.length) for (const w of [15, 30, 45, 60, 75, 90]) for (const run of [0, 14]) macros.push({ seq: [[w, {}], [run, k], [40, Object.assign({ b: 1 }, k)]], air: k });

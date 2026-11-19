@@ -76,7 +76,7 @@ function loadLevel(def) {
     else if (c === 'v') ENTS.push({ kind: 'vent', x: wx + 8, y: wy + 16, t: 0 });
     else if (c === 'R') { let n = 0; while (y + n + 1 < LV.h && LV.g[y + n + 1][x] === '|') { LV.g[y + n + 1][x] = '.'; n++; } ENTS.push({ kind: 'rope', ax: wx + 8, ay: wy, len: n * TS + 8, th: x & 1 ? .75 : -.75, w: 0 }); }
     else if (c==='5' && RULES.speed) continue; // snowboard dismount marker; Land 2 uses the same character for a foe
-    else if (Object.hasOwn(FOES,c)) ENTS.push(makeFoe(c, wx, wy));
+    else if (Object.hasOwn(FOES,c)) ENTS.push(makeFoe(RULES.blocks && wy >= LV.water * TS - 8 && FOES[c].walk ? 'f' : c, wx, wy)); // plumbers can't stomp underwater: walkers on a sea floor become fish
     else continue;
     LV.g[y][x] = '.';
   }
@@ -193,22 +193,23 @@ function playerUpdate() {
   // ---- walking / swimming ----
   const maxV = wet ? (PL.char === 'tales' ? 2.1 : 1.35) : PL.dashJ || PL.dash > 0 ? 3.8 : LIMIT.run * (PL.super ? 1.4 : 1);
   if (RULES.speed && !wet) speedRun(dir);
+  else if (RULES.blocks && !wet) plumbRun(dir);
   else if (RULES.vania && !PL.on && !wet) {} // committed to the jump. That's the rule
   else if (PL.kick > 0) PL.kick--; // just kicked off a wall: no say for a moment
   else if (PL.dash > 0 && PL.on) { PL.dash--; if (dir === -PL.face) PL.dash = 0; else PL.vx = PL.face * 3.8; }
   else if (dir) { PL.vx = clamp(PL.vx + dir * (wet ? .12 : RULES.ice && PL.on ? .1 : .35), -maxV, maxV); PL.face = dir; } else PL.vx *= PL.on ? (RULES.ice ? .97 : .68) : wet ? .93 : .95;
   if (wet) {
     PL.vy = Math.min(PL.vy + .07, 1.3);
-    if (pressed.b) { PL.vy = PL.y < LV.water * TS + 4 ? -5.2 : -2.3; sfx('jump'); for (let i = 0; i < 3; i++) FX.push({ k: 'bub', x: PL.x + 5, y: PL.y + 4, vy: -.6 - Math.random(), t: 40 }); }
+    if (pressed.b) { PL.vy = PL.y < LV.water * TS + 4 ? -5.2 : -2.3; if (RULES.blocks && dir) { PL.vx = dir * Math.max(Math.abs(PL.vx), 1.2); PL.jcap = 1.2; } sfx('jump'); /* plumber strokes carry forward: out of the water onto a ledge */ for (let i = 0; i < 3; i++) FX.push({ k: 'bub', x: PL.x + 5, y: PL.y + 4, vy: -.6 - Math.random(), t: 40 }); }
     if (held.down) PL.vy = Math.min(PL.vy + .1, 1.8);
     if (held.up && PL.y > LV.water * TS - 6) PL.vy -= .06;
   } else {
     if (pressed.b && !PL.crouch && !(RULES.mx && held.down && PL.on)) PL.jbuf = 8; else if (PL.jbuf > 0) PL.jbuf--;
     if (PL.on) PL.coyote = 6; else if (PL.coyote > 0) PL.coyote--;
-    if (PL.jbuf > 0 && PL.coyote > 0) { PL.vy = -LIMIT.jump - (RULES.blocks ? 1.5 : 0) - (PL.dino ? .7 : 0) - (PL.char === 'knux' ? .9 : 0) - (PL.super === 2 ? .8 : PL.super ? .5 : 0) - (RULES.smb2 && DREAMERS[PL.char] ? -DREAMERS[PL.char].jump : 0); PL.jbuf = 0; PL.coyote = 0; PL.ball = RULES.ball ? 1 : 0; PL.jumped = 1; if (RULES.vania) PL.vx = dir * LIMIT.run; if (PL.dash > 0) { PL.dash = 0; PL.dashJ = 1; } sfx('jump'); }
+    if (PL.jbuf > 0 && PL.coyote > 0) { const jv = LIMIT.jump + (RULES.blocks ? 1.5 : 0) + (PL.dino ? .7 : 0) + (PL.char === 'knux' ? .9 : 0) + (PL.super === 2 ? .8 : PL.super ? .5 : 0) + (RULES.smb2 && DREAMERS[PL.char] ? -DREAMERS[PL.char].jump : 0); PL.vy = -(RULES.blocks ? plumbJump(jv) : jv); PL.jbuf = 0; PL.coyote = 0; PL.ball = RULES.ball ? 1 : 0; PL.jumped = 1; if (RULES.vania) PL.vx = dir * LIMIT.run; if (PL.dash > 0) { PL.dash = 0; PL.dashJ = 1; } sfx('jump'); }
     else if (pressed.b && !PL.on && PL.coyote <= 0) bonusAir();
-    if (!held.b && PL.vy < -2 && !PL.sprung) PL.vy += .45; // let go early, jump lower
-    PL.vy = Math.min(PL.vy + LIMIT.grav, 6.5);
+    if (RULES.blocks && !PL.sprung) plumbGrav(); // hold B, float up; let go, drop
+    else { if (!held.b && PL.vy < -2 && !PL.sprung) PL.vy += .45; PL.vy = Math.min(PL.vy + LIMIT.grav, 6.5); } // let go early, jump lower
   }
   if (PL.puff) { PL.vy = Math.min(PL.vy, .9); PL.vx = clamp(PL.vx, -1.6, 1.6); }
   if (PL.glide) { PL.vy = Math.min(PL.vy, .7); if (!held.b) PL.glide = 0; else { if (dir) PL.face = dir; PL.vx = clamp(PL.vx + PL.face * .1, -3.6, 3.6); } }
@@ -238,7 +239,8 @@ function tools(dir) {
   const wet = swimming();
   if (pressed.a && RULES.smb2) { dreamAct(); return; } // one press picks up; the next press throws
   if (pressed.a && !BONG && !RULES.smw2 && RULES.blocks && PL.fire) { plumbFire(); return; } // fire state: the A button throws bouncing fireballs
-  if (pressed.a && !BONG && !RULES.smw2 && !(PL.dino && !held.up && dinoTongue())) {
+  if (pressed.a && RULES.blocks && !RULES.smw2 && PL.dino && !held.up) dinoTongue(); // plumbers: A runs. No bong
+  else if (pressed.a && !BONG && !RULES.smw2 && !RULES.blocks && !(PL.dino && !held.up && dinoTongue())) {
     const h = hand();
     if (held.up) {
       // auto-aim: the nearest ring in front or above, in range (from a ring: the next one)
@@ -268,7 +270,7 @@ function tools(dir) {
   }
   if (!PL.flaming) { PL.fuel = Math.min(100, PL.fuel + .55); if (PL.hot && PL.fuel >= 45) PL.hot = 0; }
   // air: the bong is the snorkel. in your hand you breathe slowly through it; thrown, you're holding your breath
-  if (LV.def.water !== undefined) {
+  if (LV.def.water !== undefined && !RULES.blocks) { // plumbers don't breathe
     if (!wet) PL.air = Math.min(100, PL.air + 3);
     else {
       PL.air -= PL.shield === 'bubble' ? -1 : BONG ? .25 : .045;
@@ -390,7 +392,7 @@ function foeUpdate(e) {
     if (PL.star > 0 || ((PL.ball || PL.roll || PL.loop) && RULES.ball && !e.spiky)) { hitFoe(e, 9, 'spin'); if (!PL.on && PL.vy > 0) PL.vy = held.b ? -5.5 : -4; return; }
     const stomp = PL.vy > 1 && PL.y + PL.h - e.y < 9 && !e.spiky && !swimming();
     if (PL.fdsh > 0) { hitFoe(e, 9, 'fire'); return; } // the fire shield's dash
-    if (stomp) { hitFoe(e, 2, 'stomp'); PL.vy = held.b ? -6 : -4; sfx('jump'); }
+    if (stomp) { hitFoe(e, 2, 'stomp'); PL.vy = RULES.blocks ? (held.b ? -4.2 : -3.4) : held.b ? -6 : -4; sfx('jump'); } // plumber gravity is lighter while B is held: a smaller kick bounces as high
     else ouch(1, null, e.x + e.w / 2);
   }
 }
@@ -607,7 +609,7 @@ function drawHUD() {
     for (let i = 0; i < PIPS; i++) { const c = em & (1 << i) ? hex(RULES.soncd ? '#b6b6ff' : '#6dffff') : hex('#123649'); circF(124 + i * 7, 7, 2.5, c); }
   }
   if (!RULES.nolite) { draw(XS.flame[1], 124, 1, XP.bong); bar(135, 5, 40, PL.fuel / 100, PL.hot ? hex('#db2424') : hex('#ffb600')); }
-  if (LV.def.water !== undefined) { draw(XS.bubble[0], 184, 4, XP.bong); bar(193, 5, 40, PL.air / 100, PL.air < 25 && (frame & 8) ? hex('#ff2449') : hex('#6dffff')); }
+  if (LV.def.water !== undefined && !RULES.blocks) { draw(XS.bubble[0], 184, 4, XP.bong); bar(193, 5, 40, PL.air / 100, PL.air < 25 && (frame & 8) ? hex('#ff2449') : hex('#6dffff')); }
   text(LV.def.tag, W - 6 * LV.def.tag.length - 4, 4, UI.dim);
   if (LV.time !== undefined) text('TIME ' + Math.max(0, LV.time | 0), 228, 4, LV.time < 100 && (frame & 8) ? hex('#ff2449') : WHITE);
   if (RULES.smw2 && typeof smw2Hud === 'function') smw2Hud(); // the egg basket

@@ -76,13 +76,14 @@ function overlay(k, upcoming) {
     const near = ahead.some(e => Math.abs(e.x + e.w / 2 - PL.x - 5) < 46);
     const shot = SHOTS.some(q => q.burn && Math.abs(q.x - PL.x) < 50 && Math.abs(q.y - PL.y - 8) < 18);
     const tx = Math.floor((PL.x + 5 + PL.face * 18) / 16); let wall = false; for (const y of [PL.y + 2, PL.y + 12, PL.y + 19]) if (tileAt(tx, Math.floor(y / 16)) === 'W') wall = true;
-    return { ahead: ahead.length, near, shot, wall, roll:!!RULES.ball && PL.on && Math.abs(PL.vx)>1.5 && ahead.some(e=>!e.spiky), bong: !!BONG, wet: swimming(), hot: PL.hot, puff: PL.puff };
+    const lx = Math.floor((PL.x + 5 + PL.face * 40) / 16), ly = Math.floor((PL.y + PL.h + 1) / 16), land = [0, 1, 2].some(d => solidAt(lx, ly + d) || tileAt(lx, ly + d) === "=");
+    return { ahead: ahead.length, near, shot, land, wall, roll:!!RULES.ball && PL.on && Math.abs(PL.vx)>1.5 && ahead.some(e=>!e.spiky), bong: !!BONG, wet: swimming(), hot: PL.hot, puff: PL.puff };
   })())`));
   const needA = upcoming.some(u => u.a || u.up);
   if (R('PL.carry === "dreamkey"')) return k;
   if (s.ahead && !s.bong && !needA && !s.puff && (T & 7) === 0) k = Object.assign({}, k, { a: 1 });
   if ((s.near || s.shot || s.wall) && !s.wet && !s.hot) k = Object.assign({}, k, { c: 1 });
-  if(R('!!RULES.mega && PL.on') && s.near && !k.down)k=Object.assign({},k,{b:1});
+  if(R('!!(RULES.mega || RULES.blocks && !RULES.smb2 && !RULES.smw2) && PL.on') && s.near && (s.land || R('!!RULES.mega')) && !k.down)k=Object.assign({},k,{b:1}); // robots hop shots; plumbers stomp (only with ground to land on)
   if(s.roll && !k.b && !k.up && !upcoming.slice(0,8).some(u=>u.b))k=Object.assign({},k,{down:1});
   return k;
 }
@@ -208,6 +209,15 @@ function bossKeys() {
     const danger = b.shots.some(([x, y, vx]) => Math.abs(x - b.px) < 46 && (x - b.px) * vx <= 0 && y > b.py - 14 && y < b.py + 14)
       || (b.ball && Math.abs(b.ball[0] - b.px) < 48 && b.ball[1] > b.py - 22)
       || (((b.st === 'dash' && Math.sign(b.dir) === Math.sign(-dx)) || (b.st === 'shell' && b.sv * dx < 0) || (b.st === 'punch' && b.t > 14)) && adx < 70);
+    if (R('!!(RULES.blocks && !RULES.smw2)') && !['bosser', 'bosswart', 'sphinx'].includes(b.id) && !b.id.startsWith('imp')) { // plumbers: no bong. Stomp it
+      if (b.st === 'shell') { if (adx < 90 && b.on) k.b = 1; k[away] = adx < 40 ? 1 : 0; return k; } // shells: hop over, stay clear
+      const mv = JSON.parse(R('JSON.stringify([BOSS.vy || 0, BOSS.vx || 0])'));
+      if (b.on && (Math.abs(mv[0]) > .5 || mv[1] * dx < -1.5) && adx < 80) { k[away] = 1; if (danger || (adx < 36 && mv[1] * dx < -1.5)) k.b = 1; return k; } // airborne or darting at us: back off, hop it
+      k[toward] = 1; k.a = 1;
+      if (b.on && (adx < 40 || danger)) k.b = 1;
+      if (!b.on) { k.b = 1; if (adx < 6) delete k[toward]; }
+      return k;
+    }
     if (danger && b.on) { k.b = 1; if (!b.bong && facing && tap(6)) k.a = 1; return k; }
     if (!b.on) { if (adx < 50 && b.y > b.py - 20) k[away] = 1; if (!b.bong && facing && Math.abs(b.y-b.py)<28 && tap(6)) k.a = 1; return k; }
     if (b.y < b.py - 28) { // overhead: hookshot goes up and forward at 45 degrees
@@ -319,7 +329,9 @@ function bossKeys() {
         const w = JSON.parse(R(`JSON.stringify(swimNext(${gx}))`) || 'null');
         if (w) { const p = JSON.parse(R('JSON.stringify([PL.x + 5, PL.y + 8])'));
           if (Math.abs(w.x - p[0]) > 3) k[w.x > p[0] ? 'right' : 'left'] = 1;
-          if (w.y < p[1] - 4 && (F % 12) === 0) k.b = 1; else if (w.y > p[1] + 6) k.down = 1;
+          const fishy = R('ENTS.some(e => e.foe && !e.dead && e.y < PL.y && Math.abs(e.x + e.w / 2 - PL.x - 5 - PL.face * 16) < 40)'); // something on the ledge: tread water until it moves
+          if (w.y < p[1] - 4 && (F % 12) === 0) k.b = 1;
+          if (fishy) { k = { b: F % 20 === 0 }; if (w.y > p[1] + 6) k = { down: 1 }; } /* tread: keep tapping, never sink into a gap */ else if (w.y > p[1] + 6) k.down = 1;
           if (w.vent && Math.abs(w.x - p[0]) < 8) k = { down: 1 };
           k = overlay(k, []); }
       }

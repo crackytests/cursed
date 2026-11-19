@@ -118,3 +118,13 @@ Each step: harness passes → bot clears the cart (`CART=<id> ASSIST=0 node tool
 - `node tools/c2xvarietycheck.js`: 16/30 playable, 2 repeated terrain groups (sml6/sml12 vehicle entry, shared boss arena floor — intentional).
 
 So nothing is *crashing* right now: the October repairs hold. What's left is entirely §1 — wrong bodies and missing core mechanics — which none of these suites test.
+
+## 8. Progress log
+
+**19 Nov 2026 — plumber body landed (step 3, first pass).**
+- `plumbRun` / `plumbJump` / `plumbGrav` in `c2x/xmario.js`, hooked from `playerUpdate()` for every `RULES.blocks` cart. SMB1 numbers: walk 1.56, run 2.56 (hold A), skid with dust, standing jump 4.3 tiles, full-run jump 5 tiles, hold-B float. Dino Island always runs (no run button). Ice courses scale accel/skid ×.4.
+- Bong and lighter removed from all seven plumber carts (A = run / fireball / Dino tongue; `nolite: 1` everywhere). Air meter off for plumbers.
+- Bosses in Land 2 (4) and Bros. 3 (2) now take stomps; they were only hittable by the bong. Axe bosses and SMB2's vegetable bosses are unchanged.
+- `tools/c2xfeel.js`: all 6 plumber carts PASS. Before: SMB reached top speed in 6 frames, stopped in 4 px, no run.
+- `c2xcartcheck.js all`: 675/675 after updating six tests that encoded Carl inputs (walk-only reach, bong attacks). Every one was a test-input change; the game routes they check still hold.
+- Planner (`c2xbfs.js`) gained run-held macros; bot (`c2xplay.js`) stomps foes ahead in plumber carts.

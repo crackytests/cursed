@@ -358,6 +358,28 @@ function plumbPipe(spec) {
     }
   });
 }
+// ---------------- the plumber body (SMB1's numbers, px/frame): momentum, hold A to run, skids, faster runs jump higher ----------------
+// Targets and the check: C2X_FEEL_AUDIT.md §3, node tools/c2xfeel.js
+const PB = { walk: 1.5625, run: 2.5625, aWalk: .037, aRun: .055, rel: .05, skid: .1016, gUp: .125, gUpRun: .156, gDown: .4375, fall: 4.5 };
+const plumbRunning = () => RULES.smw2 || RULES.smb2 || held.a; // Dino Island and the dream: A is busy (eggs, carrying), so they just get going
+function plumbRun(dir) {
+  const ice = RULES.ice && PL.on ? .4 : 1, top = PL.on ? (plumbRunning() ? PB.run : PB.walk) : Math.max(PB.walk, PL.jcap || 0);
+  if (dir) {
+    PL.face = dir;
+    if (PL.vx * dir < 0) { // skid
+      PL.vx += dir * PB.skid * ice; if (Math.abs(PL.vx) < PB.skid) PL.vx = 0;
+      if (PL.on && Math.abs(PL.vx) > 1 && frame % 5 === 0) { FX.push({ k: 'puff', x: PL.x + 5 + PL.face * 4, y: PL.y + PL.h - 4, t: 12 }); if (frame % 10 === 0) sfx('tick'); }
+    } else if (Math.abs(PL.vx) < top) PL.vx = clamp(PL.vx + dir * (plumbRunning() ? PB.aRun : PB.aWalk) * ice, -top, top);
+    else if (PL.on) PL.vx -= Math.sign(PL.vx) * Math.min(PB.rel * ice, Math.abs(PL.vx) - top); // let go of run: ease back to walking
+  } else if (PL.on) { const s = Math.abs(PL.vx) - PB.rel * ice; PL.vx = s > 0 ? Math.sign(PL.vx) * s : 0; }
+}
+// jv: the jump this character would have had on Carl's body (dino, dreamers, super...). Scale it onto the plumber arc
+function plumbJump(jv) {
+  PL.jrun = clamp((Math.abs(PL.vx) - 1) / 1.3, 0, 1); PL.jcap = Math.abs(PL.vx);
+  return (4.2 + .9 * PL.jrun) * jv / (LIMIT.jump + 1.5); // standing lands on a 4-tile block; a full run clears 5
+}
+function plumbGrav() { PL.vy = Math.min(PL.vy + (PL.vy < 0 && held.b ? PB.gUp + (PL.jrun || 0) * (PB.gUpRun - PB.gUp) : PB.gDown), PL.pound ? 6.5 : PB.fall); }
+
 // the per-frame plumber pass: timer, lifts, pipes, fireballs, the size retry, second-quest pressure
 function plumbPost(dir) {
   if (LV.time === undefined && LV.def.timer !== 0) LV.time = (RUN.x && RUN.x.q2 ? 300 : 400) + (LV.def.timer || 0);
@@ -383,7 +405,7 @@ function plumbPost(dir) {
   }
 }
 // ---------------- plumber levels ----------------
-const SMB = { blocks: 1 }, SMW = { blocks: 1 };
+const SMB = { blocks: 1, nolite: 1 }, SMW = { blocks: 1, nolite: 1 };
 const stairs = (b, x, n, dir = 1) => { for (let i = 0; i < n; i++) b.fill(x + i, x + i, dir > 0 ? 11 - i : 12 - n + i, 11, '#'); return b; };
 LEVELS.push(
   // ======== SUPER CARL BROS. ========
@@ -872,7 +894,7 @@ function smlShooter(kind) { // 'sub' = the drowned port's submarine; 'plane' = T
 }
 
 // ---------------- SUPER CARL LAND: bosses, themes, outfits, twelve short stages ----------------
-const SML = { blocks: 1, sml: 1 };
+const SML = { blocks: 1, sml: 1, nolite: 1 };
 Object.assign(XTHEMES, {
   smlsand: { P: tpal('#6d4900', '#b69249', '#ffdb92', '#fff0d8', '#0a3649', '#247092', '#ffdb24'), sky: ['#49b6db', '#b6dbff'], kind: 'nes', tile: 'brick', grass: true, far: '#041c24', mid: '#0a3649', music: 'csml' },
   smlsea: { P: tpal('#041c30', '#0a4a6d', '#2486b6', '#92dbff', '#0a2010', '#123649', '#6dffff'), sky: ['#0a3649', '#127092'], kind: 'cave', tile: 'brick', grass: false, far: '#020a14', mid: '#041c30', music: 'csea' },
@@ -1530,7 +1552,7 @@ LEVELS.push(
         if (this.dying) return; this.t++; if (this.flash > 0) this.flash--;
         if (this.st === 'pace') { this.x += this.sv; if (this.x < x0 + 2 * TS || this.x > x0 + 15 * TS) { this.sv = -this.sv; sfx('land'); } if (this.t % 210 === 60) { this.st = 'ready'; this.catchT = 90; sfx('switch'); } }
         else if (this.st === 'ready') { if (--this.catchT <= 0) { this.st = 'pace'; this.t = 0; } if (this.catchT % 22 === 4) SHOTS.push({ x: this.x + 11, y: this.y - 4, w: 12, h: 8, vx: Math.sign(PL.x - this.x) * 2.4, vy: -2.6, ay: .13, t: 200, solid: 0, spr: XS.para, P: XP.foe, burn: 1, bongable: 1 }); sfx('tick'); }
-        bossTouch(this, this.hitbox(), false);
+        bossTouch(this, this.hitbox(), true); // stomp it: plumbers don't throw bongs
       },
       draw() { const f = this.flash & 2 ? WHITE : 0, x = this.x - camX, y = this.y - camY;
         rectF(x + 2, y, 18, 24, hex('#4949db')); rectF(x + 5, y - 4, 12, 6, hex('#db2424')); rectF(x + 8, y + 6, 4, 3, hex('#ffdb24')); glyphOn2(x - 2, y + 2);
@@ -1552,7 +1574,7 @@ LEVELS.push(
         this.vy += .3; this.y += this.vy; const fy = Math.floor((this.y + this.h) / TS);
         if (this.vy > 0 && solidAt(Math.floor((this.x + 13) / TS), fy)) { this.y = fy * TS - this.h; this.vy = 0; if (this.t % 130 > 120) this.vy = -5; }
         if (this.t % 150 === 90) { SHOTS.push({ x: this.x + (this.dir > 0 ? 26 : -26), y: this.y, w: 12, h: 12, vx: this.dir * 1.4, vy: -2.2, ay: .12, t: 150, solid: 0, bomb: 1, spr: XS.pellet, P: XP.foe, burn: 1, bongable: 1 }); sfx('crash'); }
-        bossTouch(this, this.hitbox(), false);
+        bossTouch(this, this.hitbox(), true); // stomp it: plumbers don't throw bongs
       },
       draw() { const f = this.flash & 2 ? WHITE : 0, x = this.x - camX, y = this.y - camY;
         rectF(x + 4, y, 18, 30, hex('#6d496d')); circF(x + 12, y + 6, 6, hex('#b649db')); rectF(x + 8, y + 12, 6, 4, hex('#ffdb24'));
@@ -1614,7 +1636,7 @@ function sm2Guardian(z) {
         this.y = floor - 34 - TS - Math.abs(Math.sin(this.t * .03)) * 2 * TS;
         if (this.t % (this.hp < 5 ? 70 : 100) === 50) { for (let i = 0; i < 3; i++) SHOTS.push({ x: this.x + 14, y: this.y + 20, w: 9, h: 9, vx: Math.sign(PL.x - this.x) * .9, vy: .7 + i * .3, t: 240, solid: 0, spr: XS.pellet, P: XP.foe, burn: 1, bongable: 1 }); sfx('crash'); }
       }
-      bossTouch(this, this.hitbox(), false);
+      bossTouch(this, this.hitbox(), true); // stomp it: plumbers don't throw bongs
     },
     draw() { const f = this.flash & 2 ? WHITE : 0, x = this.x - camX, y = this.y - camY;
       rectF(x + 4, y + 6, 20, 24, hex(col)); rectF(x + 6, y, 16, 8, hex(col)); rectF(x + 9, y + 2, 4, 4, hex('#242424')); rectF(x + 16, y + 2, 4, 4, hex('#242424'));
@@ -1647,7 +1669,7 @@ sm2Bosses.warcarl = () => {
         this.x += (this.vx || -.9); if (this.x < x0 + 2 * TS || this.x > x0 + 16 * TS) this.vx = -(this.vx || -.9);
         if (this.t % 46 === 12) { SHOTS.push({ x: this.x + 16, y: floor - 26, w: 10, h: 10, vx: Math.sign(PL.x - this.x) * 2.4, vy: -3, ay: .13, t: 240, solid: 0, spr: XS.pellet, P: XP.foe, burn: 1, bongable: 1 }); sfx('crash'); }
       }
-      bossTouch(this, this.hitbox(), false);
+      bossTouch(this, this.hitbox(), true); // stomp it: plumbers don't throw bongs
     },
     draw() { const f = this.flash & 2 ? WHITE : 0, x = this.x - camX, y = this.y - camY;
       rectF(x + 4, y + 8, 24, 26, hex('#494949')); rectF(x + 6, y, 20, 10, hex('#6d6d6d')); rectF(x + 9, y + 2, 4, 5, hex('#db2424')); rectF(x + 17, y + 2, 4, 5, hex('#db2424'));
@@ -1930,7 +1952,7 @@ LEVELS.push(
 // dive on held down), the spin jump (B in the air) kills non-spiky foes, keys open keyhole rooms
 // (the dream-key system rides along), switch palaces persist x.swBits, and x.reserve holds the spare
 // flower: a hurt that would kill a small Carl burns the reserve instead.
-const SMWX = { blocks: 1, smwx: 1, nolite: 0 };
+const SMWX = { blocks: 1, smwx: 1, nolite: 1 };
 function smwxPost(dir) {
   const cape = RUN.outfit === 'cape' || (RUN.x && RUN.x.cape) || LV.def.cape === 1;
   if (cape && !PL.on) {
@@ -2140,7 +2162,7 @@ OUTFITS.find(o => o.id === 'cape').name = 'CAPE';// ================= SUPER CARL
 // rules.smb3: the P-meter is real (it fills with run speed; full = flight). Map items (the inventory)
 // consume once. Roles: RACCOON (flight + tail swipe), TANUKI (statue pose drops you out of foe
 // attention), FROG (high swim), HAMMER BROS (hammer throws). Three whistles with destination rules.
-const SMB3 = { blocks: 1, smb3: 1, nolite: 0 };
+const SMB3 = { blocks: 1, smb3: 1, nolite: 1 };
 // the P-meter: fills while |vx| is at run speed, drains when slow; a full meter gives flight
 function smb3Meter() {
   const R2 = RULES.smb3 ? (PL.pw || 0) : 0;
@@ -2234,7 +2256,7 @@ function smb3Manager(name, kind) {
           if (this.t % 240 === 100 && ENTS.filter(e2 => e2.foe && !e2.dead).length < 3) ENTS.push(makeFoe('n', this.x + (this.dir > 0 ? -22 : this.w + 22), floor - TS)); sfx('alert');
           if (this.t % 170 === 60) SHOTS.push({ x: this.x + (this.dir > 0 ? 30 : -12), y: this.y + 10, w: 12, h: 8, vx: Math.sign(PL.x - this.x) * 2.1, vy: 0, t: 220, solid: 0, spr: XS.para, P: XP.foe, burn: 1, bongable: 1 }); sfx('crash');
         }
-        bossTouch(this, this.hitbox(), false);
+        bossTouch(this, this.hitbox(), true); // stomp it: plumbers don't throw bongs
       },
       draw() { const f = this.flash & 2 ? WHITE : 0, x = this.x - camX, y = this.y - camY;
         rectF(x + 4, y + 4, 22, 26, hex(['#4949db', '#dbb649', '#24b649', '#9280b6', '#9280b6', '#92dbff', '#8a5c24'][kind])); rectF(x + 6, y, 18, 8, hex('#db2424'));
@@ -2259,7 +2281,7 @@ BOSSES.boomboom = () => {
       if (this.t % 170 === 80) { this.charging = 90; sfx('alert'); }
       if (this.charging > 0) { this.charging--; this.x += clamp((PL.x - this.x) * .012, -3.1, 3.1); }
       else { this.x += this.dir * -.5; if (this.t % 20 === 0 && Math.abs(PL.x - this.x) < 220) this.dir = PL.x < this.x + 13 ? 1 : -1; }
-      bossTouch(this, this.hitbox(), false);
+      bossTouch(this, this.hitbox(), true); // stomp it: plumbers don't throw bongs
     },
     draw() { const f = this.flash & 2 ? WHITE : 0, x = this.x - camX, y = this.y - camY;
       rectF(x + 2, y, 22, 30, hex('#a24a24')); rectF(x + 5, y + 2, 6, 5, hex('#242424')); rectF(x + 14, y + 2, 6, 5, hex('#242424'));
