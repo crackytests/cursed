@@ -59,6 +59,7 @@ function planRoute(spec) {
     if (water) for (const n of [2, 4, 7, 10]) for (const up of [0, 1]) { const seq = []; for (let i = 0; i < n; i++) seq.push([1, Object.assign({ b: 1 }, k, up ? { up: 1 } : {})], [11, Object.assign({}, k, up ? { up: 1 } : {})]); macros.push({ seq, air: k }); }
   }
   if (RULES.mega) for(const d of [-1,1]) for(const wait of [30,60,90,120,150,180,210,240]) for(const run of [0,14]) macros.push({seq:[[wait,{}],[run,{[D(d)]:1}],[1,{}],[40,{[D(d)]:1,b:1}]],air:{[D(d)]:1},wait:1}); // timed blocks: wait before a normal jump, only near a chain
+  if (RULES.mega && LV.g.some(r => r.includes('!'))) for (const v of ['up', 'down']) for (const n of [20, 140]) for (const ad of [0, -1, 1]) macros.push({ seq: [[n, { [v]: 1 }], [24, ad ? { [D(ad)]: 1 } : {}]], air: ad ? { [D(ad)]: 1 } : {} }); // ladders
   if (lifts.length) for (const d of [-1,1]) for (const wait of [20,50,90,130]) macros.push({seq:[[wait,{}],[40,{[D(d)]:1,b:1}]],air:{[D(d)]:1}});
   const nearD = () => { const tx = Math.floor((PL.x + 5) / 16); for (let y = 0; y < LV.h; y++) for (let x = tx - 6; x <= tx + 6; x++) if (tileAt(x, y) === "D") return true; return false; };
   const hangMacros = [];

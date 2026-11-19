@@ -8,7 +8,9 @@ const PLUMB = {
   walkTop: [1.45, 1.7], runTop: [2.4, 2.7], walkFrames: [30, 55], stopPx: [40, 90], skidFrames: [18, 32],
   standJump: [3.6, 4.4], runJump: [4.6, 5.4],
 };
-const TARGETS = { smb: PLUMB, smb3: PLUMB, smw: PLUMB, smb2: Object.assign({}, PLUMB, { walkTop: PLUMB.runTop, walkFrames: [40, 60] }), sml2: PLUMB, sml: PLUMB }; // smb2 always runs: A carries
+// MM1: walk 1.375 constant, stops dead, grav .25; jump raised to 5.3 (3.2 tiles) so 3-tile walls clear; A is the buster, not a run button
+const ROBOT = { walkTop: [1.3, 1.45], runTop: [1.3, 1.45], walkFrames: [1, 2], stopPx: [0, 1.5], skidFrames: [1, 2], standJump: [3.1, 3.4], runJump: [3.1, 3.4] };
+const TARGETS = { mega: ROBOT, mx: Object.assign({}, ROBOT, { walkTop: [1.45, 1.55], runTop: [1.45, 1.55], standJump: [3.4, 3.8], runJump: [3.4, 3.8] }), smb: PLUMB, smb3: PLUMB, smw: PLUMB, smb2: Object.assign({}, PLUMB, { walkTop: PLUMB.runTop, walkFrames: [40, 60] }), sml2: PLUMB, sml: PLUMB }; // smb2 always runs: A carries
 
 function measure(ctx, cart) {
   const r = s => G.R(ctx, s);

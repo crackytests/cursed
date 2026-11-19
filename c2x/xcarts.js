@@ -98,7 +98,10 @@ const CATALOG = [
   { id: 'soncd', family: 'hedge', name: 'HEDGECARL CD: OUT OF OFFICE', short: 'HCD', col: '#24dbdb', bg: '#241049', line: 'TIME TRAVEL. PAST BEDTIME.', year: '1993ISH', voice: 'Pretend cooooo!', ready: 1,
     howto: ['B JUMP. HOLD DOWN, TAP B: SPIN.', 'SUSTAIN SPEED PAST A SIGN = THE PAST.', 'BREAK BOTH GENERATORS FOR A GOOD FUTURE.'],
     end: r => r.x && r.x.stones === 127 ? ['A GOOD FUTURE EVERYWHERE.', 'EVERY FILE SAVED.', 'OUT OF OFFICE FOREVER.'] : ['SOME FUTURE WAS BAD.', 'OUT OF OFFICE ANYWAY.'] },
-  { id: 'mega', family: 'mega', name: 'MEGA CARL', short: 'MC', col: '#2449db', bg: '#000024', line: 'PICK ANY ORDER. WE DID.', year: '1987ISH', ready: 1, end: ['DR. WILEE ESCAPED.', 'HE SAID SORRY.', 'HE WILL DO IT AGAIN.'] },
+  { id: 'mega', family: 'mega', name: 'MEGA CARL', short: 'MC', col: '#2449db', bg: '#000024', line: 'PICK ANY ORDER. WE DID.', year: '1987ISH', ready: 1,
+    howto: ['A SHOOTS. C SWITCHES WEAPON.', 'UP/DOWN: LADDERS.', 'BEAT A BOSS, TAKE HIS GUN.'],
+    order: () => ['megasel', 'mega1', 'mega2', 'mega3', 'megast', 'megato', 'megash', 'mega4', 'mega5'], next: (r, id) => megaNext(r, id),
+    end: ['DR. WILEE ESCAPED.', 'HE SAID SORRY.', 'HE WILL DO IT AGAIN.'] },
   { id: 'mega2', family: 'mega', name: 'MEGA CARL 2', short: 'MC2', col: '#4949ff', bg: '#000012', line: 'EIGHT MORE MISTAKES', year: '1988ISH', ready: 0, end: ['WILEE APOLOGIZED.', 'HE FORGOT TO SIGN IT.'] },
   { id: 'mega3', family: 'mega', name: 'MEGA CARL 3', short: 'MC3', col: '#4949b6', bg: '#000024', line: 'THE DOG IS REAL', year: '1990ISH', ready: 0, end: ['THE TICKET WAS FAKE.', 'THE SUPPORT WAS REAL.'] },
   { id: 'mega4', family: 'mega', name: 'MEGA CARL 4', short: 'MC4', col: '#ffdb24', bg: '#240036', line: 'CHARGE IT. LIKE A PHONE.', year: '1991ISH', ready: 0, end: ['WRONG BUILDING.', 'RIGHT FORTRESS.'] },
@@ -218,7 +221,7 @@ async function bonusMenu() {
     }
     ctext(CARTS[i].name, 186, WHITE, BLACK, 1);
     const run = cartRunOf(CARTS[i].id);
-    ctext(['mega', 'mx', 'vania', 'kirby'].includes(CARTS[i].id) ? '5-STAGE PROTOTYPE' : CARTS[i].line, 200, UI.dim);
+    ctext(['mx', 'vania', 'kirby'].includes(CARTS[i].id) ? '5-STAGE PROTOTYPE' : CARTS[i].line, 200, UI.dim);
     const st = XMETA.carts[CARTS[i].id] ? 'CLEARED' : run ? 'IN PROGRESS' : '';
     if (st) ctext(st, 212, XMETA.carts[CARTS[i].id] ? hex('#92ff49') : hex('#ffdb24'));
     if (XC_SAVE_ERR) ctext('SAVE FAILED', 212, hex('#ff2449'));

@@ -82,7 +82,7 @@ function overlay(k, upcoming) {
   const needA = upcoming.some(u => u.a || u.up);
   if (R('PL.carry === "dreamkey"')) return k;
   if (s.ahead && !s.bong && !needA && !s.puff && (T & 7) === 0) k = Object.assign({}, k, { a: 1 });
-  if ((s.near || s.shot || s.wall) && !s.wet && !s.hot) k = Object.assign({}, k, { c: 1 });
+  if ((s.near || s.shot || s.wall) && !s.wet && !s.hot && !R('!!RULES.mega')) k = Object.assign({}, k, { c: 1 }); // robots: C switches weapons
   if(R('!!(RULES.mega || RULES.blocks && !RULES.smb2 && !RULES.smw2) && PL.on') && s.near && (s.land || R('!!RULES.mega')) && !k.down)k=Object.assign({},k,{b:1}); // robots hop shots; plumbers stomp (only with ground to land on)
   if(s.roll && !k.b && !k.up && !upcoming.slice(0,8).some(u=>u.b))k=Object.assign({},k,{down:1});
   return k;
@@ -190,7 +190,7 @@ function bossKeys() {
     if(!b.bong && facing && tap(6))k.a=1;
     return k;
   }
-  if (['bosser', 'intern', 'robux', 'mecha', 'knux', 'staple', 'dracu', 'dedede', 'signa','boomboom','warcarl','clerk','bomber','snake','contractor','bosswart','sphinx','usher','seahorse'].includes(b.id) || b.id.startsWith('imp') || b.id.startsWith('sm2g')) { // keep a distance, face it, bong it
+  if (['bosser', 'intern', 'robux', 'mecha', 'knux', 'staple', 'dracu', 'dedede', 'signa','boomboom','warcarl','clerk','bomber','snake','contractor','bosswart','sphinx','usher','seahorse','memo','fax','paper','toner','shred','wilee'].includes(b.id) || b.id.startsWith('imp') || b.id.startsWith('sm2g')) { // keep a distance, face it, bong it
     const facing = (dx > 0) === (b.face > 0);
     if (R('!!RULES.smb2')) {
       if(!R('!!PL.carry')) {
@@ -219,6 +219,16 @@ function bossKeys() {
       if (Math.abs(spot - b.px) > 8) k[spot > b.px ? 'right' : 'left'] = 1; // airborne: hold the spot
       return k;
     }
+    if (R('!!RULES.mega && !RULES.mx')) { // robot masters: face it, keep shooting; when it jumps at you, run underneath
+      const bs = JSON.parse(R('JSON.stringify(BOSS ? { air: BOSS.y + BOSS.h < (BOSS.floor || 192) - 3, low: BOSS.st === "low" || BOSS.st === "warm" && BOSS.low, run: BOSS.st === "run" || BOSS.st === "slide" } : {})'));
+      const spot = b.x + (b.x < b.x0 + 160 ? 1 : -1) * 80;
+      if (bs.air && adx < 64) k[toward] = 1; // under it, out the other side
+      else if (Math.abs(spot - b.px) > 10) k[spot > b.px ? 'right' : 'left'] = 1;
+      if (!k.left && !k.right && !facing) k[toward] = 1;
+      if (tap(8)) k.a = 1;
+      if (b.on && (danger || bs.low || (bs.run && adx < 70))) k.b = 1;
+      return k;
+    }
     if (danger && b.on) { k.b = 1; if (!b.bong && facing && tap(6)) k.a = 1; return k; }
     if (!b.on) { if (adx < 50 && b.y > b.py - 20) k[away] = 1; if (!b.bong && facing && Math.abs(b.y-b.py)<28 && tap(6)) k.a = 1; return k; }
     if (b.y < b.py - 28) { // overhead: hookshot goes up and forward at 45 degrees
@@ -227,7 +237,7 @@ function bossKeys() {
       return k; }
     if (adx < 64) k[away] = 1; else if (adx > 120) k[toward] = 1; else if (!facing) k[toward] = 1;
     if (!b.bong && facing && tap(6)) k.a = 1;
-    if (adx < 50 && !b.hot && b.id !== 'mecha') k.c = 1;
+    if (adx < 50 && !b.hot && b.id !== 'mecha' && !R('!!RULES.mega')) k.c = 1;
     const cx = b.x0 + 160; if (k[away] && Math.abs(b.px - cx) > 120 && (b.px < cx) === (away === 'left')) { delete k[away]; k[b.px < cx ? 'right' : 'left'] = 1; k.b = F % 20 < 10 ? 1 : 0; } // cornered: jump past it
     return k;
   }

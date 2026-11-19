@@ -94,6 +94,7 @@ function bonusAir() { // jump again in the air
 }
 function bonusPre(dir) {
   if (LV.def.board && !LV.boardDone) { hedgeBoard(dir); return true; } // the snowboard descent runs itself
+  if (RULES.mega && robotPre(dir)) return true; // ladders
   if (RULES.mx) mxPre(dir);
   if (PL.loop) { // around the loop at whatever speed you came in with
     const L = PL.loop, r = L.e.r - 10; L.a += L.sp / r;
@@ -118,6 +119,7 @@ function bonusPre(dir) {
 }
 function bonusPost(dir) {
   if (RULES.mx) mxPost(dir);
+  if (RULES.mega) robotPost();
   if (RULES.hc3 || RULES.c3k || RULES.son2) hcPost(dir);
   if (RULES.blocks) plumbPost(dir);
   if (RULES.smb2) dreamPost(dir);

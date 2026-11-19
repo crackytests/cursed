@@ -62,7 +62,7 @@ function catalog() {
   check(new Set(st.ids).size === 30, 'catalog ids unique');
   check(JSON.stringify(st.ids) === JSON.stringify(EXPECT), 'catalog ids match the plan list in order');
   check(st.levels.length === new Set(st.levels).size && st.dupIds.length === 0, 'stage IDs globally unique (' + st.dupIds.join(',') + ')');
-  check(st.camp === 401 + 65, '466 bonus stages registered (got ' + st.camp + ')');
+  check(st.camp === 401 + 65 + 4, '470 bonus stages registered (mega: select + 3 masters) (got ' + st.camp + ')');
 
   for (const id of st.ready) {
     const c = st.carts[id];

@@ -149,6 +149,7 @@ async function levelCard(L) {
 }
 async function playLevel(i) {
   const L = LEVELS[i];
+  if (L.scene) return L.scene(); // a menu that lives in a cart's route (MEGA CARL's stage select)
   await levelCard(L);
   loadLevel(L); scene = worldScene; CUT = 0;
   music(XTHEMES[L.theme].music);

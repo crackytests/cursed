@@ -89,6 +89,7 @@ let TILES = null;
 const inMap = (tx, ty) => tx >= 0 && ty >= 0 && tx < LV.w && ty < LV.h;
 const tileAt = (tx, ty) => tx < 0 || tx >= LV.w ? '#' : ty < 0 || ty >= LV.h ? '.' : LV.g[ty][tx];
 const solidAt = (tx, ty) => { const c = tileAt(tx, ty); return SOLID.includes(c) || (c === 'D' && yokuOn(tx, ty)); }; // D: appearing blocks (MEGA CARL)
+const oneWay = (tx, ty) => { const c = tileAt(tx, ty); return c === '=' || (c === '!' && tileAt(tx, ty - 1) !== '!' && !PL.ladder); }; // ladder tops hold you up
 const waterAt = py => py >= LV.water * TS;
 function boxHit(x, y, w, h, fn) { for (let ty = Math.floor(y / TS); ty <= Math.floor((y + h - 1) / TS); ty++) for (let tx = Math.floor(x / TS); tx <= Math.floor((x + w - 1) / TS); tx++) if (fn(tx, ty)) return { tx, ty }; return null; }
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -98,7 +99,7 @@ function respawnState() {
   if (RULES.blocks) LV.time = undefined;
   Object.assign(PL, { vx: 0, vy: 0, hp: LIMIT.maxHP, hurt: 60, hang: null, rope: null, fuel: 100, hot: 0, air: 100, choke: 0, scr: 0, dead: 0,
     ball: 0, roll: 0, rev: 0, crouch: 0, spin: 0, spinT: 0, statue: 0, loop: null, loopCD: 0, dino: 0, tongue: 0, shield: null, star: 0, glide: 0, climb: 0, sprung: 0, puff: 0, dash: 0, dashJ: 0, kick: 0, wall: 0, charge: 0, tldr: 0, tldrCD: 0, tldrFlash: 0,
-    char: RUN.char || 'carl', insta: 0, fly: 0, flyT: 0, flyTired: 0, fdsh: 0, bubA: 0, zapup: 0, board: 0, super: 0, big: 0, fire: 0, eggs: 0, pound: 0, carry: null });
+    char: RUN.char || 'carl', insta: 0, fly: 0, flyT: 0, flyTired: 0, fdsh: 0, bubA: 0, zapup: 0, board: 0, ladder: 0, ladCD: 0, stun: 0, super: 0, big: 0, fire: 0, eggs: 0, pound: 0, carry: null });
   if (PL.h !== 20) { PL.y += PL.h - 20; PL.h = 20; } // plumber states shrink back to small on respawn
   BONG = null; camX = clamp(PL.x - 140, 0, LV.w * TS - W); camY = clamp(PL.y - 120, 0, LV.h * TS - H);
 }
@@ -118,8 +119,8 @@ function moveY(dy) {
   if (dy >= 0) { // one-way platforms + resting contact
     const feet = PL.y + PL.h, ty = Math.floor((feet - .01) / TS), tyB = Math.floor(feet / TS);
     for (let tx = Math.floor(PL.x / TS); tx <= Math.floor((PL.x + PL.w - 1) / TS); tx++) {
-      if (tileAt(tx, ty) === '=' && prevB <= ty * TS + 1) { PL.y = ty * TS - PL.h; PL.vy = 0; PL.on = true; return; }
-      if (feet - tyB * TS < 1 && (solidAt(tx, tyB) || tileAt(tx, tyB) === '=')) { PL.y = tyB * TS - PL.h; PL.vy = 0; PL.on = true; return; }
+      if (oneWay(tx, ty) && prevB <= ty * TS + 1) { PL.y = ty * TS - PL.h; PL.vy = 0; PL.on = true; return; }
+      if (feet - tyB * TS < 1 && (solidAt(tx, tyB) || oneWay(tx, tyB))) { PL.y = tyB * TS - PL.h; PL.vy = 0; PL.on = true; return; }
     }
   }
 }
@@ -194,6 +195,7 @@ function playerUpdate() {
   const maxV = wet ? (PL.char === 'tales' ? 2.1 : 1.35) : PL.dashJ || PL.dash > 0 ? 3.8 : LIMIT.run * (PL.super ? 1.4 : 1);
   if (RULES.speed && !wet) speedRun(dir);
   else if (RULES.blocks && !wet) plumbRun(dir);
+  else if (RULES.mega && !wet && !(PL.kick > 0) && !(PL.dash > 0 && PL.on)) robotRun(dir); // no momentum: the robot family
   else if (RULES.vania && !PL.on && !wet) {} // committed to the jump. That's the rule
   else if (PL.kick > 0) PL.kick--; // just kicked off a wall: no say for a moment
   else if (PL.dash > 0 && PL.on) { PL.dash--; if (dir === -PL.face) PL.dash = 0; else PL.vx = PL.face * 3.8; }
@@ -206,9 +208,10 @@ function playerUpdate() {
   } else {
     if (pressed.b && !PL.crouch && !(RULES.mx && held.down && PL.on)) PL.jbuf = 8; else if (PL.jbuf > 0) PL.jbuf--;
     if (PL.on) PL.coyote = 6; else if (PL.coyote > 0) PL.coyote--;
-    if (PL.jbuf > 0 && PL.coyote > 0) { const jv = LIMIT.jump + (RULES.blocks ? 1.5 : 0) + (PL.dino ? .7 : 0) + (PL.char === 'knux' ? .9 : 0) + (PL.super === 2 ? .8 : PL.super ? .5 : 0) + (RULES.smb2 && DREAMERS[PL.char] ? -DREAMERS[PL.char].jump : 0); PL.vy = -(RULES.blocks ? plumbJump(jv) : jv); PL.jbuf = 0; PL.coyote = 0; PL.ball = RULES.ball ? 1 : 0; PL.jumped = 1; if (RULES.vania) PL.vx = dir * LIMIT.run; if (PL.dash > 0) { PL.dash = 0; PL.dashJ = 1; } sfx('jump'); }
+    if (PL.jbuf > 0 && PL.coyote > 0) { const jv = LIMIT.jump + (RULES.blocks ? 1.5 : 0) + (PL.dino ? .7 : 0) + (PL.char === 'knux' ? .9 : 0) + (PL.super === 2 ? .8 : PL.super ? .5 : 0) + (RULES.smb2 && DREAMERS[PL.char] ? -DREAMERS[PL.char].jump : 0); PL.vy = -(RULES.blocks ? plumbJump(jv) : RULES.mega ? (RULES.mx ? RB.xjump : RB.jump) : jv); PL.jbuf = 0; PL.coyote = 0; PL.ball = RULES.ball ? 1 : 0; PL.jumped = 1; if (RULES.vania) PL.vx = dir * LIMIT.run; if (PL.dash > 0) { PL.dash = 0; PL.dashJ = 1; } sfx('jump'); }
     else if (pressed.b && !PL.on && PL.coyote <= 0) bonusAir();
     if (RULES.blocks && !PL.sprung) plumbGrav(); // hold B, float up; let go, drop
+    else if (RULES.mega) robotGrav(); // let go of B and the climb stops dead
     else { if (!held.b && PL.vy < -2 && !PL.sprung) PL.vy += .45; PL.vy = Math.min(PL.vy + LIMIT.grav, 6.5); } // let go early, jump lower
   }
   if (PL.puff) { PL.vy = Math.min(PL.vy, .9); PL.vx = clamp(PL.vx, -1.6, 1.6); }
@@ -239,8 +242,9 @@ function tools(dir) {
   const wet = swimming();
   if (pressed.a && RULES.smb2) { dreamAct(); return; } // one press picks up; the next press throws
   if (pressed.a && !BONG && !RULES.smw2 && RULES.blocks && PL.fire) { plumbFire(); return; } // fire state: the A button throws bouncing fireballs
-  if (pressed.a && RULES.blocks && !RULES.smw2 && PL.dino && !held.up) dinoTongue(); // plumbers: A runs. No bong
-  else if (pressed.a && !BONG && !RULES.smw2 && !RULES.blocks && !(PL.dino && !held.up && dinoTongue())) {
+  if (pressed.a && RULES.mega) { if (!PL.dead) robotFire(); } // robots: A is the buster (or whatever C picked)
+  else if (pressed.a && RULES.blocks && !RULES.smw2 && PL.dino && !held.up) dinoTongue(); // plumbers: A runs. No bong
+  else if (pressed.a && !BONG && !RULES.smw2 && !RULES.blocks && !RULES.mega && !(PL.dino && !held.up && dinoTongue())) {
     const h = hand();
     if (held.up) {
       // auto-aim: the nearest ring in front or above, in range (from a ring: the next one)
@@ -413,7 +417,7 @@ function worldUpdate() {
     if (e.drop) { e.vy += .2; e.y += e.vy; if (solidAt(Math.floor((e.x + 5) / TS), Math.floor((e.y + 10) / TS))) { e.y = Math.floor((e.y + 10) / TS) * TS - 10; e.vy = 0; e.drop = 0; } }
     if (e.kind === 'post' && !e.lit && Math.abs(PL.x - e.x) < 14 && Math.abs(PL.y + PL.h - (e.y + e.h)) < 20) { e.lit = 1; PL.cx = e.x + 3; PL.cy = e.y + e.h - PL.h; sfx('get'); carlSays('lit', 1); }
     if (!e.w || !overlap(PL, e) || PL.dead) continue;
-    if (e.kind === 'bux' && !(e.life > 150)) { e.dead = 1; RUN.bux++; sfx('chat'); if (RUN.bux % 50 === 0) { RUN.lives++; sfx('get'); carlSays('oneup', 1); FX.push({ k: 'txt', s: '1UP', x: PL.x - 4, y: PL.y - 10, t: 60 }); } }
+    if (e.kind === 'bux' && !(e.life > 150)) { e.dead = 1; RUN.bux++; if (RULES.mega) robotRefill(4); /* bux are weapon energy. we didn't make the rules */ sfx('chat'); if (RUN.bux % 50 === 0) { RUN.lives++; sfx('get'); carlSays('oneup', 1); FX.push({ k: 'txt', s: '1UP', x: PL.x - 4, y: PL.y - 10, t: 60 }); } }
     if (e.kind === 'pretzel') { e.dead = 1; PL.hp = Math.min(LIMIT.maxHP, PL.hp + 1); sfx('get'); carlSays('heal', 1); }
     if (e.kind === 'box') { e.dead = 1; const o = OUTFITS.find(o=>o.id===LV.outfit); if(o) { RUN.got[o.id]=1; RUN.outfit=o.id; saveX(); sfx('get'); carlSays('box',1); banner(o.name+' OUTFIT',120); } else addBux(10); }
     if (e.kind === 'goal' && !LV.done && (!LV.def.boss || ARENA && !BOSS && !LV.lock && !CUT)) { LV.done = 1; if (e.style || e.warp) goalSeq(e); else LV.finish('clear'); }
@@ -526,6 +530,7 @@ function carlPose() {
 }
 function drawCarl() {
   if (RULES.mx) drawBigBong();
+  if (RULES.mega) drawRobotShots();
   if (PL.hurt > 0 && !PL.dead && (PL.hurt & 4)) return;
   const outfit = OUTFITS.find(o => o.id === RUN.outfit) || OUTFITS[0], S = carlSet(outfit), [p, f] = carlPose();
   const P = PL.statue > 0 ? (S.stone || (S.stone = legacyPal(S.P, 'gray'))) : S.P;
@@ -608,6 +613,7 @@ function drawHUD() {
     const em = RULES.soncd ? ((RUN.x && RUN.x.stones) || 0) : (RUN.x && RUN.x.em) || 0, PIPS = RULES.son1 ? 6 : 7;
     for (let i = 0; i < PIPS; i++) { const c = em & (1 << i) ? hex(RULES.soncd ? '#b6b6ff' : '#6dffff') : hex('#123649'); circF(124 + i * 7, 7, 2.5, c); }
   }
+  if (RULES.mega) robotHUD();
   if (!RULES.nolite) { draw(XS.flame[1], 124, 1, XP.bong); bar(135, 5, 40, PL.fuel / 100, PL.hot ? hex('#db2424') : hex('#ffb600')); }
   if (LV.def.water !== undefined && !RULES.blocks) { draw(XS.bubble[0], 184, 4, XP.bong); bar(193, 5, 40, PL.air / 100, PL.air < 25 && (frame & 8) ? hex('#ff2449') : hex('#6dffff')); }
   text(LV.def.tag, W - 6 * LV.def.tag.length - 4, 4, UI.dim);
