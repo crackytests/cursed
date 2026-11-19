@@ -6,6 +6,7 @@ function startArena() {
   ARENA = { x0: at * TS, x1: (at + 20) * TS, saved: [] };
   for (const cx of [at, at + 19]) for (let y = 0; y < LV.h; y++) if (LV.g[y][cx] !== '#') { ARENA.saved.push([cx, y, LV.g[y][cx]]); LV.g[y][cx] = '#'; }
   LV.lock = ARENA.x0; music(null); sfx('alert');
+  if(RULES.smb2)dreamSupply(at);
   for (const e of ENTS) if (e.foe && !e.dead && e.x > ARENA.x0 - 8 && e.x < ARENA.x1) { e.dead = 1; FX.push({ k: 'puff', x: e.x + e.w / 2, y: e.y + e.h / 2, t: 20 }); }
   const me = ARENA;
   run(async () => {
@@ -20,15 +21,19 @@ function startArena() {
 function resetBoss() { // Carl died in the arena: open it back up; walking in again restarts the fight
   if (BOSS) RUN.nerf[LV.def.id] = (RUN.nerf[LV.def.id] || 0) + 1;
   if (ARENA) for (const [x, y, c] of ARENA.saved) LV.g[y][x] = c;
-  ARENA = null; BOSS = null; LV.lock = null; SHOTS = [];
+  ARENA = null; BOSS = null; LV.lock = null; SHOTS = []; CUT = 0;
 }
 function openArena() { for (const [x, y, c] of ARENA.saved) if (x === LV.def.boss.at + 19) LV.g[y][x] = c; LV.lock = null; }
 function bossDown(B, then) {
-  B.dying = 1; music(null); sfx('crash'); post.shake = 4; SHAKE = 60; SHOTS = [];
+  const arena = ARENA;
+  B.dying = 1; CUT = 1; music(null); sfx('crash'); post.shake = 4; SHAKE = 60; SHOTS = [];
   run(async () => {
-    CUT = 1;
+    if (ARENA !== arena || BOSS !== B) return;
     for (let i = 0; i < 24; i++) { FX.push({ k: 'spark', x: B.x + rnd(B.w), y: B.y + rnd(B.h), vx: (Math.random() - .5) * 5, vy: -Math.random() * 4, t: 30 }); if (i % 4 === 0) sfx('stun'); await wait(4); }
-    BOSS = null; await wait(30); CUT = 0;
+    if (ARENA !== arena || BOSS !== B) return;
+    BOSS = null; await wait(30);
+    if (ARENA !== arena) return;
+    CUT = 0;
     await then();
   });
 }

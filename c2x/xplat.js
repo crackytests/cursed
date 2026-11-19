@@ -54,12 +54,12 @@ function LB(w, h = 14) {
   };
   return b;
 }
-const FOE_CHARS = 'gkeytfjnqhzxcmladpirKG';
-const SOLID = '#W^?ubPs}{ZB'; // ? block, used block, brick, pipe, spring, dash pads, cracked rock, bridge
+const SOLID = '#W^?ubPs}{ZBHw'; // ? block, used block, brick, pipe, spring, dash pads, cracked rock, bridge
 function loadLevel(def) {
   const L = def.build();
-  LV = { def, w: L.w, h: L.h, g: L.g.map(r => r.slice()), theme: XTHEMES[def.theme], water: def.water === undefined ? 1e9 : def.water, burn: {}, lock: null, sprung: {}, hist: [] };
+  LV = { def, w: L.w, h: L.h, g: L.g.map(r => r.slice()), theme: XTHEMES[def.theme], water: def.water === undefined ? 1e9 : def.water, burn: {}, lock: null, sprung: {}, hist: [], boardDone: 0, glow: 0 };
   RULES = def.rules || {};
+  LV.outfit = def.outfit || (OUTFITS.find(o=>o.camp===def.camp && !o.clear) || {}).id;
   TILES = themeTiles(LV.theme);
   ENTS = []; SHOTS = []; FX = []; BONG = null; BOSS = null; ARENA = null; BUBBLES = [];
   for (let y = 0; y < LV.h; y++) for (let x = 0; x < LV.w; x++) {
@@ -67,19 +67,22 @@ function loadLevel(def) {
     if (c === '@') { PL.cx = wx + 3; PL.cy = wy + TS - PL.h; }
     else if (c === '$') ENTS.push({ kind: 'bux', x: wx + 3, y: wy + 3, w: 10, h: 10 });
     else if (c === '+') ENTS.push({ kind: 'pretzel', x: wx + 1, y: wy + 2, w: 14, h: 12 });
-    else if (c === 'X') { if (!RUN.got[def.outfit]) ENTS.push({ kind: 'box', x: wx, y: wy, w: 16, h: 16 }); }
+    else if (c === 'X') { if (!RUN.got[LV.outfit]) ENTS.push({ kind: 'box', x: wx, y: wy, w: 16, h: 16 }); }
     else if (c === 'C') ENTS.push({ kind: 'post', x: wx, y: wy - 16, w: 16, h: 32, lit: 0 });
     else if (c === 'E') ENTS.push(def.goal ? { kind: 'goal', style: def.goal, x: wx + 4, y: wy - 8 * TS, w: 8, h: 9 * TS, warp: y < 4 } : { kind: 'goal', x: wx - 8, y: wy - 24, w: 32, h: 40, warp: y < 4 });
+    else if (c==='A' && RULES.blocks && def.boss && !['bosser','sphinx','bosswart'].includes(def.boss.id) && !def.boss.id.startsWith('imp')) { LV.g[y][x]='.'; continue; }
     else if (BONUS_ENTS[c]) ENTS.push(BONUS_ENTS[c](wx, wy, x, y, def));
     else if (c === 'o') ENTS.push({ kind: 'ring', x: wx + 8, y: wy + 8 });
     else if (c === 'v') ENTS.push({ kind: 'vent', x: wx + 8, y: wy + 16, t: 0 });
     else if (c === 'R') { let n = 0; while (y + n + 1 < LV.h && LV.g[y + n + 1][x] === '|') { LV.g[y + n + 1][x] = '.'; n++; } ENTS.push({ kind: 'rope', ax: wx + 8, ay: wy, len: n * TS + 8, th: x & 1 ? .75 : -.75, w: 0 }); }
-    else if (FOE_CHARS.includes(c)) ENTS.push(makeFoe(c, wx, wy));
+    else if (c==='5' && RULES.speed) continue; // snowboard dismount marker; Land 2 uses the same character for a foe
+    else if (Object.hasOwn(FOES,c)) ENTS.push(makeFoe(c, wx, wy));
     else continue;
     LV.g[y][x] = '.';
   }
   for (const [x, y, s] of def.signs || []) ENTS.push({ kind: 'sign', x: x * TS - 6, y: y * TS - 24, s });
   if (def.cage) ENTS.push({ kind: 'cage', x: def.cage[0] * TS, y: def.cage[1] * TS });
+  PL.char = RUN.char || 'carl'; // who is playing this cart (hc3 / son3 pick on the shelf)
   PL.x = PL.cx; PL.y = PL.cy; respawnState();
 }
 let TILES = null;
@@ -92,13 +95,16 @@ const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h 
 
 // ---------------- player physics ----------------
 function respawnState() {
+  if (RULES.blocks) LV.time = undefined;
   Object.assign(PL, { vx: 0, vy: 0, hp: LIMIT.maxHP, hurt: 60, hang: null, rope: null, fuel: 100, hot: 0, air: 100, choke: 0, scr: 0, dead: 0,
-    ball: 0, roll: 0, rev: 0, crouch: 0, loop: null, loopCD: 0, dino: 0, tongue: 0, shield: null, star: 0, glide: 0, climb: 0, sprung: 0, puff: 0, dash: 0, dashJ: 0, kick: 0, wall: 0, charge: 0, tldr: 0, tldrCD: 0, tldrFlash: 0 });
+    ball: 0, roll: 0, rev: 0, crouch: 0, spin: 0, spinT: 0, statue: 0, loop: null, loopCD: 0, dino: 0, tongue: 0, shield: null, star: 0, glide: 0, climb: 0, sprung: 0, puff: 0, dash: 0, dashJ: 0, kick: 0, wall: 0, charge: 0, tldr: 0, tldrCD: 0, tldrFlash: 0,
+    char: RUN.char || 'carl', insta: 0, fly: 0, flyT: 0, flyTired: 0, fdsh: 0, bubA: 0, zapup: 0, board: 0, super: 0, big: 0, fire: 0, eggs: 0, pound: 0, carry: null });
+  if (PL.h !== 20) { PL.y += PL.h - 20; PL.h = 20; } // plumber states shrink back to small on respawn
   BONG = null; camX = clamp(PL.x - 140, 0, LV.w * TS - W); camY = clamp(PL.y - 120, 0, LV.h * TS - H);
 }
 function moveX(dx) {
   PL.x += dx; let h = boxHit(PL.x, PL.y, PL.w, PL.h, solidAt);
-  if (h && tileAt(h.tx, h.ty) === 'Z' && (PL.roll || Math.abs(dx) > 4.2)) { boxHit(PL.x - 2, PL.y, PL.w + 4, PL.h, (tx, ty) => { if (tileAt(tx, ty) === 'Z') smash(tx, ty); }); h = boxHit(PL.x, PL.y, PL.w, PL.h, solidAt); }
+  if (h && tileAt(h.tx, h.ty) === 'Z' && (PL.roll || PL.char === 'knux' && (PL.glide || PL.climb) || Math.abs(dx) > 4.2)) { boxHit(PL.x - 2, PL.y, PL.w + 4, PL.h, (tx, ty) => { if (tileAt(tx, ty) === 'Z') smash(tx, ty); }); h = boxHit(PL.x, PL.y, PL.w, PL.h, solidAt); }
   if (h) { PL.x = dx > 0 ? h.tx * TS - PL.w : (h.tx + 1) * TS; PL.vx = 0; if (PL.glide) { PL.glide = 0; PL.climb = Math.sign(dx); PL.face = PL.climb; PL.vy = 0; PL.ball = 0; sfx('land'); } }
 }
 function moveY(dy) {
@@ -119,6 +125,14 @@ function moveY(dy) {
 }
 function ouch(n = 1, why, src) { // src: x of whatever hit him; he's knocked away from it
   if (PL.hurt > 0 || PL.dead || PL.star > 0 || PL.tldr > 0) return;
+  if (PL.super) { // Super Carl doesn't take the hit; the form and his bux go instead
+    PL.super = 0; scatterBux(); PL.hurt = 90; sfx('hurt'); post.shake = 2; SHAKE = 8; return;
+  }
+  if (RULES.smwx && !PL.big && !PL.fire && typeof smwxReserve === 'function' && smwxReserve(n, why, src)) return; // the reserve flower burns instead of a death
+  if (RULES.blocks && PL.big) { // the plumber states: big or fire Carl shrinks instead of bleeding hearts
+    plumbShrink(); PL.hurt = 90; PL.vy = -3.6; PL.vx = (src === undefined ? -PL.face : Math.sign(PL.x + PL.w / 2 - src) || -PL.face) * 2.2; sfx('hurt'); post.shake = 2; SHAKE = 8; return;
+  }
+  if(RULES.smw2 && PL.dino)dinoLost(); // the returning mount must not provide an unlimited shield
   if (PL.shield || PL.dino || (RULES.rings && RUN.bux > 0)) { // the bonus carts: something else takes the hit
     if (PL.shield) PL.shield = null; else if (PL.dino) dinoLost(); else scatterBux();
     PL.hurt = 90; PL.vy = -3.6; PL.vx = (src === undefined ? -PL.face : Math.sign(PL.x + PL.w / 2 - src) || -PL.face) * 2.2; PL.climb = PL.glide = PL.roll = PL.ball = PL.dash = PL.dashJ = PL.kick = 0;
@@ -138,7 +152,12 @@ function die(why) {
     await wait(70); await fadeOut(.05);
     RUN.lives--;
     if (RUN.lives <= 0) return LV.finish('over');
-    PL.x = PL.cx; PL.y = PL.cy; respawnState(); if (ARENA) resetBoss();
+    if (RULES.rings || RULES.blocks) { // restart pickups so a lost key or empty checkpoint cannot trap the retry
+      const { def, finish, boardDone } = LV, cx = PL.cx, cy = PL.cy;
+      if (ARENA) resetBoss();
+      if (RULES.rings) RUN.bux = 0; loadLevel(def); LV.finish = finish; LV.boardDone = boardDone;
+      PL.x = PL.cx = cx; PL.y = PL.cy = cy; respawnState();
+    } else { PL.x = PL.cx; PL.y = PL.cy; respawnState(); if (ARENA) resetBoss(); }
     music(LV.theme.music); await fadeIn(.06);
   });
 }
@@ -172,7 +191,7 @@ function playerUpdate() {
   }
   if (bonusPre(dir)) return; // loops, wall climbing
   // ---- walking / swimming ----
-  const maxV = wet ? 1.35 : PL.dashJ || PL.dash > 0 ? 3.8 : LIMIT.run;
+  const maxV = wet ? (PL.char === 'tales' ? 2.1 : 1.35) : PL.dashJ || PL.dash > 0 ? 3.8 : LIMIT.run * (PL.super ? 1.4 : 1);
   if (RULES.speed && !wet) speedRun(dir);
   else if (RULES.vania && !PL.on && !wet) {} // committed to the jump. That's the rule
   else if (PL.kick > 0) PL.kick--; // just kicked off a wall: no say for a moment
@@ -186,7 +205,7 @@ function playerUpdate() {
   } else {
     if (pressed.b && !PL.crouch && !(RULES.mx && held.down && PL.on)) PL.jbuf = 8; else if (PL.jbuf > 0) PL.jbuf--;
     if (PL.on) PL.coyote = 6; else if (PL.coyote > 0) PL.coyote--;
-    if (PL.jbuf > 0 && PL.coyote > 0) { PL.vy = -LIMIT.jump - (PL.dino ? .7 : 0); PL.jbuf = 0; PL.coyote = 0; PL.ball = RULES.ball ? 1 : 0; PL.jumped = 1; if (RULES.vania) PL.vx = dir * LIMIT.run; if (PL.dash > 0) { PL.dash = 0; PL.dashJ = 1; } sfx('jump'); }
+    if (PL.jbuf > 0 && PL.coyote > 0) { PL.vy = -LIMIT.jump - (RULES.blocks ? 1.5 : 0) - (PL.dino ? .7 : 0) - (PL.char === 'knux' ? .9 : 0) - (PL.super === 2 ? .8 : PL.super ? .5 : 0) - (RULES.smb2 && DREAMERS[PL.char] ? -DREAMERS[PL.char].jump : 0); PL.jbuf = 0; PL.coyote = 0; PL.ball = RULES.ball ? 1 : 0; PL.jumped = 1; if (RULES.vania) PL.vx = dir * LIMIT.run; if (PL.dash > 0) { PL.dash = 0; PL.dashJ = 1; } sfx('jump'); }
     else if (pressed.b && !PL.on && PL.coyote <= 0) bonusAir();
     if (!held.b && PL.vy < -2 && !PL.sprung) PL.vy += .45; // let go early, jump lower
     PL.vy = Math.min(PL.vy + LIMIT.grav, 6.5);
@@ -194,6 +213,7 @@ function playerUpdate() {
   if (PL.puff) { PL.vy = Math.min(PL.vy, .9); PL.vx = clamp(PL.vx, -1.6, 1.6); }
   if (PL.glide) { PL.vy = Math.min(PL.vy, .7); if (!held.b) PL.glide = 0; else { if (dir) PL.face = dir; PL.vx = clamp(PL.vx + PL.face * .1, -3.6, 3.6); } }
   moveX(PL.vx); const wasOn = PL.on; moveY(PL.vy); if (PL.on && !wasOn && !wet) sfx('land');
+  if (PL.on && PL.bubA && PL.shield === 'bubble') { PL.bubA = 0; PL.vy = -6.4; PL.on = false; PL.ball = 1; }
   if (PL.on) { PL.ball = 0; PL.sprung = 0; PL.glide = 0; PL.jumped = 0; PL.puff = 0; PL.dashJ = 0; }
   bonusPost(dir);
   if (PL.y > LV.h * TS + 8) return die('pit');
@@ -216,7 +236,9 @@ function playerUpdate() {
 function hand() { return { x: PL.x + PL.w / 2 + PL.face * 6, y: PL.y + 9 }; }
 function tools(dir) {
   const wet = swimming();
-  if (pressed.a && !BONG && !(PL.dino && !held.up && dinoTongue())) {
+  if (pressed.a && RULES.smb2) { dreamAct(); return; } // one press picks up; the next press throws
+  if (pressed.a && !BONG && !RULES.smw2 && RULES.blocks && PL.fire) { plumbFire(); return; } // fire state: the A button throws bouncing fireballs
+  if (pressed.a && !BONG && !RULES.smw2 && !(PL.dino && !held.up && dinoTongue())) {
     const h = hand();
     if (held.up) {
       // auto-aim: the nearest ring in front or above, in range (from a ring: the next one)
@@ -226,9 +248,9 @@ function tools(dir) {
       sfx('switch');
     } else { BONG = { mode: 'throw', x: h.x, y: h.y - 2, vx: PL.face * 6.2 + PL.vx * .4, vy: 0, t: 0, back: 0, hits: new Set() }; PL.throwT = 12; sfx('jump'); }
   }
-  // lighter
+  // lighter (scoped out of the hedge campaigns: they don't use it)
   PL.flaming = 0;
-  if (held.c && !PL.hang) {
+  if (held.c && !PL.hang && !RULES.nolite) {
     if (wet) { if (pressed.c) { carlSays('wet', 1); for (let i = 0; i < 6; i++) FX.push({ k: 'bub', x: hand().x, y: hand().y, vy: -.5 - Math.random(), t: 40 }); sfx('tick'); } }
     else if (PL.hot) { if (pressed.c) sfx('tick'); }
     else {
@@ -298,7 +320,7 @@ function bongUpdate() {
       if (boxHit(nx, ny, PL.w, PL.h, solidAt)) { BONG = null; return; } // something in the way: let go
       PL.x = nx; PL.y = ny; PL.vx = PL.vy = 0;
     } else {
-      if (B.t < 16 && !boxHit(B.x - 3, B.y - 3, 6, 6, solidAt)) { B.x += B.vx; B.y += B.vy; }
+      if (B.t < 20 && !boxHit(B.x - 3, B.y - 3, 6, 6, solidAt)) { B.x += B.vx; B.y += B.vy; }
       else { const dx = h.x - B.x, dy = h.y - B.y, d = Math.hypot(dx, dy); if (d < 9) { BONG = null; return; } B.x += dx / d * 8; B.y += dy / d * 8; }
     }
   } else {
@@ -367,6 +389,7 @@ function foeUpdate(e) {
     if (e.touch && e.touch(e)) return; // shells, monitors: their own rules
     if (PL.star > 0 || ((PL.ball || PL.roll || PL.loop) && RULES.ball && !e.spiky)) { hitFoe(e, 9, 'spin'); if (!PL.on && PL.vy > 0) PL.vy = held.b ? -5.5 : -4; return; }
     const stomp = PL.vy > 1 && PL.y + PL.h - e.y < 9 && !e.spiky && !swimming();
+    if (PL.fdsh > 0) { hitFoe(e, 9, 'fire'); return; } // the fire shield's dash
     if (stomp) { hitFoe(e, 2, 'stomp'); PL.vy = held.b ? -6 : -4; sfx('jump'); }
     else ouch(1, null, e.x + e.w / 2);
   }
@@ -390,14 +413,14 @@ function worldUpdate() {
     if (!e.w || !overlap(PL, e) || PL.dead) continue;
     if (e.kind === 'bux' && !(e.life > 150)) { e.dead = 1; RUN.bux++; sfx('chat'); if (RUN.bux % 50 === 0) { RUN.lives++; sfx('get'); carlSays('oneup', 1); FX.push({ k: 'txt', s: '1UP', x: PL.x - 4, y: PL.y - 10, t: 60 }); } }
     if (e.kind === 'pretzel') { e.dead = 1; PL.hp = Math.min(LIMIT.maxHP, PL.hp + 1); sfx('get'); carlSays('heal', 1); }
-    if (e.kind === 'box') { e.dead = 1; RUN.got[LV.def.outfit] = 1; RUN.outfit = LV.def.outfit; saveX(); sfx('get'); carlSays('box', 1); const o = OUTFITS.find(o => o.id === LV.def.outfit); banner(o.name + ' OUTFIT', 120); }
-    if (e.kind === 'goal' && !LV.done) { LV.done = 1; if (e.style || e.warp) goalSeq(e); else LV.finish('clear'); }
+    if (e.kind === 'box') { e.dead = 1; const o = OUTFITS.find(o=>o.id===LV.outfit); if(o) { RUN.got[o.id]=1; RUN.outfit=o.id; saveX(); sfx('get'); carlSays('box',1); banner(o.name+' OUTFIT',120); } else addBux(10); }
+    if (e.kind === 'goal' && !LV.done && (!LV.def.boss || ARENA && !BOSS && !LV.lock && !CUT)) { LV.done = 1; if (e.style || e.warp) goalSeq(e); else LV.finish('clear'); }
   }
   ENTS = ENTS.filter(e => !e.dead || e.kind === 'rope');
   for (const s of SHOTS) {
     s.x += s.vx; s.y += s.vy; if (s.ay) s.vy += s.ay; s.t--;
     if (s.t <= 0 || (s.solid !== 0 && boxHit(s.x, s.y, s.w, s.h, solidAt))) s.dead = 1;
-    if (!s.dead && !PL.dead && overlap(PL, s)) { if (!(s.fire && PL.shield === 'fire')) ouch(1, 'shot', s.x + s.w / 2 - s.vx * 4); s.dead = 1; }
+    if (!s.dead && !s.friendly && !PL.dead && overlap(PL, s)) { if (!(s.fire && PL.shield === 'fire')) ouch(1, 'shot', s.x + s.w / 2 - s.vx * 4); s.dead = 1; } // friendly shots (smb3's hammers) pass through
   }
   SHOTS = SHOTS.filter(s => !s.dead);
   for (const f of FX) { f.t--; if (f.vx) f.x += f.vx; if (f.vy) f.y += f.vy; if (f.k === 'bub' && !waterAt(f.y)) f.t = 0; if (f.k === 'spark') f.vy += .15; }
@@ -450,6 +473,7 @@ function drawTiles() {
     if (c === '#') draw(TILES[solidAt(tx, ty - 1) || ty === 0 ? '#' : '#top'], sx, sy, P);
     else if (c === '=' || c === '^' || c === 'W') draw(TILES[c], sx, sy, P);
     else if (c === 'w') draw(TILES.w[(frame >> 3) & 1], sx, sy, P);
+    else if (c==='5' && RULES.speed) {rectF(sx+6,sy,4,16,hex('#246db6'));rectF(sx+4,sy+2,8,2,WHITE);rectF(sx+4,sy+10,8,2,WHITE);}
     else if (TILES2[c] || c === 'P' || c === 'D') drawTile2(c, tx, ty, sx, sy);
   }
 }
@@ -501,14 +525,28 @@ function carlPose() {
 function drawCarl() {
   if (RULES.mx) drawBigBong();
   if (PL.hurt > 0 && !PL.dead && (PL.hurt & 4)) return;
-  const S = carlSet(OUTFITS.find(o => o.id === RUN.outfit) || OUTFITS[0]), [p, f] = carlPose();
-  const sx = PL.x - 5 - camX, sy = PL.y + PL.h - 25 - camY - (PL.dino ? 9 : 0);
+  const outfit = OUTFITS.find(o => o.id === RUN.outfit) || OUTFITS[0], S = carlSet(outfit), [p, f] = carlPose();
+  const P = PL.statue > 0 ? (S.stone || (S.stone = legacyPal(S.P, 'gray'))) : S.P;
+  const sx = PL.x - 5 - camX, sy = PL.y + PL.h - 25 - camY - (PL.dino ? 9 : 0) - (PL.board ? 3 : 0);
   let tn = PL.tldr > 0 && (frame & 2) ? hex('#ffdb24') : PL.charge >= 45 && (frame & 2) ? hex((frame & 4) ? '#ffdb24' : '#6dffff') : PL.charge > 15 && (frame & 4) ? hex('#49b6ff') : PL.tldrFlash > 0 && (PL.tldrFlash & 4) ? WHITE : PL.star > 0 && (frame & 4) ? hex(['#ffdb24', '#ff49db', '#6dffff', '#ffffff'][(frame >> 3) & 3]) : 0;
+  if (PL.statue > 0) tn = 0;
+  if (PL.board) draw(XS.snowboard, PL.x - 9 - camX, PL.y + PL.h - 6 - camY, XP.bong, PL.face < 0);
   if (PL.dino) drawDino(sx - 4, PL.y + PL.h - camY - 18, PL.face < 0, (PL.anim | 0) & 1);
-  if (PL.puff) draw(S.puff, sx - 1, sy + 4, S.P, PL.face < 0, tn);
-  else if (PL.ball || PL.roll || PL.loop || PL.crouch) draw(S.ball[PL.crouch && !PL.rev ? 0 : (frame >> 1) & 3], sx + 1, sy + 8, S.P, PL.face < 0, tn);
-  else draw(S[p][f], sx, sy, S.P, PL.face < 0, tn);
+  if (PL.puff) draw(S.puff, sx - 1, sy + 4, P, PL.face < 0, tn);
+  else if (PL.ball || PL.roll || PL.loop || PL.crouch || PL.spin) draw(S.ball[PL.crouch && !PL.rev ? 0 : (frame >> 1) & 3], sx + 1, sy + 8, P, PL.face < 0, tn);
+  else if (PL.big && PL.h > 20) { const sc = 1.22; drawScaled(S[p][f], sx - (S[p][f].w * (sc - 1)) / 2, PL.y + PL.h - 25 * sc - camY, P, sc, PL.face < 0); }
+  else draw(S[p][f], sx, sy, P, PL.face < 0, tn);
+  if (RULES.sml2 && RUN.x && RUN.x.bunny && outfit.acc !== 'bunnyears') {
+    for (const x of [sx + 5, sx + 11]) { rectF(x - 1, sy - 4, 5, 9, BLACK); rectF(x, sy - 3, 3, 8, WHITE); rectF(x + 1, sy - 2, 1, 5, hex('#ff92db')); }
+  }
+  if (PL.fire && !PL.statue && (frame & 8)) tint(sx, PL.y - camY, 20, PL.h, '#ff9224', .3); // fire state reads at a glance
   if (PL.shield) drawShield(sx + 10, sy + 15);
+  if (PL.carry) drawDreamItem(PL.carry, PL.x-1-camX, PL.y-14-camY);
+  if (PL.insta > 0) { // the insta-shield flicker: a white ring that is briefly a weapon
+    const r = 15 + (14 - PL.insta) * .8, c = PL.insta > 8 ? WHITE : hex('#6dffff');
+    for (let a = 0; a < 6.28; a += .3) rectF(sx + 10 + Math.cos(a) * r, sy + 15 + Math.sin(a) * r, 2, 2, c);
+  }
+  if (PL.super) for (let i = 0; i < 4; i++) FX.push({ k: 'spark', x: PL.x + rnd(12), y: PL.y + rnd(22), vx: -PL.vx * .3, vy: -1 - Math.random() * 2, t: 14 });
   if (PL.tldr > 0) for (let i = 0; i < 8; i++) { // a ring of READ, crossed out, spinning
     const a = frame * .25 + i * .785, r = 22 + Math.sin(frame * .3) * 2, x = sx + 10 + Math.cos(a) * r, y = sy + 14 + Math.sin(a) * r;
     text('READ'[i & 3], x - 3, y - 4, hex('#ffdb24'), BLACK); rectF(x - 4, y - 1, 9, 2, hex('#ff2449')); }
@@ -517,6 +555,7 @@ function drawCarl() {
   if (swimming() && !BONG) draw(XS.bongUp, sx + (PL.face > 0 ? 13 : -6), sy + 2, XP.bong, PL.face < 0);
 }
 function drawBong() {
+  if (RULES.blocks && typeof fireDraw === 'function') fireDraw(); // the fire state's bouncing fireballs
   const B = BONG; if (!B) return;
   if (B.mode === 'hook') { const h = hand(); const n = Math.max(1, Math.hypot(B.x - h.x, B.y - h.y) / 4 | 0); for (let i = 0; i < n; i++) rectF(h.x + (B.x - h.x) * i / n - camX, h.y + (B.y - h.y) * i / n - camY, 2, 2, (i & 1) ? hex('#b6b6b6') : hex('#6d6d6d')); }
   const s = XS.bong[B.mode === 'hook' ? 0 : (B.t >> 2) & 3]; draw(s, B.x - s.w / 2 - camX, B.y - s.h / 2 - camY, XP.bong);
@@ -530,7 +569,8 @@ function drawFX() {
     else if (f.k === 'spark') rectF(x, y, 2, 2, hex(f.t & 2 ? '#ffdb24' : '#ffffff'));
     else if (f.k === 'txt') text(f.s, x, y - (60 - f.t) / 3, hex('#ffdb24'));
   }
-  for (const s of SHOTS) { if (s.spr) draw(s.spr, s.x - camX, s.y - camY, s.P); else if (s.ch) draw(XS.letterShot[s.ch], s.x - camX, s.y - camY, XP.dys); }
+  for (const s of SHOTS) { if (s.spr) draw(s.spr, s.x - camX, s.y - camY, s.P); else if (s.ch) draw(XS.letterShot[s.ch], s.x - camX, s.y - camY, XP.dys);
+    else if (s.bar) { const x = s.x - camX, y = s.y - camY; rectF(x, y, s.w, s.h, BLACK); rectF(x + 1, y + 1, s.w - 2, s.h - 2, hex('#ffdb24')); for (let i = 2; i < s.w - 3; i += 8) rectF(x + i, y + 2, 4, s.h - 4, hex('#db2424')); } }
 }
 // a fast alpha tint (the engine's rectA allocates per pixel: ~75ms for a full screen of water)
 function tint(x, y, w, h, c, a) {
@@ -562,9 +602,16 @@ function drawHUD() {
   for (let j = 0; j < 12; j++) for (let i = 0; i < 16; i++) { const c = S.stand[0].d[(j + 2) * 20 + i + 2]; if (c) pset(44 + i * .6, 1 + j, S.P[c]); }
   text('x' + RUN.lives, 56, 4, WHITE);
   draw(XS.bux[0], 82, 2, XP.items); text(String(RUN.bux), 95, 4, hex('#ffdb24'));
-  draw(XS.flame[1], 124, 1, XP.bong); bar(135, 5, 40, PL.fuel / 100, PL.hot ? hex('#db2424') : hex('#ffb600'));
+  if (RULES.hc3 || RULES.c3k || RULES.son1 || RULES.son2 || RULES.soncd) { // the emeralds (or stones) you actually have
+    const em = RULES.soncd ? ((RUN.x && RUN.x.stones) || 0) : (RUN.x && RUN.x.em) || 0, PIPS = RULES.son1 ? 6 : 7;
+    for (let i = 0; i < PIPS; i++) { const c = em & (1 << i) ? hex(RULES.soncd ? '#b6b6ff' : '#6dffff') : hex('#123649'); circF(124 + i * 7, 7, 2.5, c); }
+  }
+  if (!RULES.nolite) { draw(XS.flame[1], 124, 1, XP.bong); bar(135, 5, 40, PL.fuel / 100, PL.hot ? hex('#db2424') : hex('#ffb600')); }
   if (LV.def.water !== undefined) { draw(XS.bubble[0], 184, 4, XP.bong); bar(193, 5, 40, PL.air / 100, PL.air < 25 && (frame & 8) ? hex('#ff2449') : hex('#6dffff')); }
   text(LV.def.tag, W - 6 * LV.def.tag.length - 4, 4, UI.dim);
+  if (LV.time !== undefined) text('TIME ' + Math.max(0, LV.time | 0), 228, 4, LV.time < 100 && (frame & 8) ? hex('#ff2449') : WHITE);
+  if (RULES.smw2 && typeof smw2Hud === 'function') smw2Hud(); // the egg basket
+  if (RULES.smb3 && typeof smb3HudBar === 'function') smb3HudBar(); // the P-meter
   if (PL.scr > 0 && (frame & 16)) { const c = hex('#ff49db'); triF(140, 26, 148, 20, 148, 32, c); triF(180, 26, 172, 20, 172, 32, c); text('?!', 154, 22, c); } // left/right swapped
   if (BOSS && BOSS.hp > 0) { tint(60, H - 12, 200, 9, BLACK, .6); bar(62, H - 10, 196, BOSS.hp / BOSS.max, hex('#ff2449')); }
 }
@@ -574,9 +621,14 @@ function worldDraw() {
 const worldScene = { update() { if (pressed.start && !CUT && !PL.dead) { CUT = 1; run(pauseMenu); } else worldUpdate(); }, draw: worldDraw };
 async function pauseMenu() {
   const prev = scene; music(null); sfx('tick');
-  scene = { draw() { worldDraw(); tint(0, 0, W, H, BLACK, .5); ctext('PAUSED', 60, WHITE, BLACK, 2); ctext('STORY SO FAR: LINDA. GO.', 90, UI.dim); } };
-  const i = await choose(['RESUME', 'QUIT TO TITLE'], { x: 116, y: 120, cancel: 1 });
-  scene = prev; CUT = 0;
-  if (i === 1) { await fadeOut(); return LV.finish('quit'); }
+  const paused = scene = { draw() { worldDraw(); tint(0, 0, W, H, BLACK, .5); ctext('PAUSED', 60, WHITE, BLACK, 2); ctext(RUN.camp ? 'CART: ' + (cartOf(RUN.camp) || {}).name : 'STORY SO FAR: LINDA. GO.', 90, UI.dim); } };
+  for (;;) {
+    const opts = RUN.camp ? ['RESUME', 'HOW TO PLAY', 'QUIT TO TITLE'] : ['RESUME', 'QUIT TO TITLE'];
+    const i = await choose(opts, { x: 116, y: 116, cancel: 1 });
+    if (i === 1 && RUN.camp) { const c = cartOf(RUN.camp) || {}; await bigCard(c.howto || HOWTO[c.family] || ['B JUMP.', 'A ACT. C ACT.'], 90); scene = paused; continue; }
+    scene = prev; CUT = 0;
+    if (i > 0 && i === opts.length - 1) { await fadeOut(); return LV.finish('quit'); }
+    break;
+  }
   music(LV.theme.music);
 }

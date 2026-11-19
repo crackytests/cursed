@@ -4,11 +4,12 @@
 const { load, G } = require('./c2xvm');
 const which = process.argv.slice(2).map(Number);
 const ctx = load();
+if (process.env.CHAR) G.R(ctx, `RUN.char = ${JSON.stringify(process.env.CHAR)};`);
 const out = G.R(ctx, `(() => {
   const res = [];
   const ids = ${JSON.stringify(which)}.length ? ${JSON.stringify(which)} : LEVELS.map((l, i) => i);
   for (const li of ids) {
-    const L = LEVELS[li]; RUN.got = {}; loadLevel(L); LV.finish = () => {};
+    const L = LEVELS[li]; RUN.got = {}; loadLevel(L); LV.finish = () => {}; LV.def.timer = 0; // the sim burns frames too fast for the stage clock
     for (let y = 0; y < LV.h; y++) for (let x = 0; x < LV.w; x++) if (LV.g[y][x] === 'W') LV.g[y][x] = '.';
     if (L.boss) for (const cx of [L.boss.at, L.boss.at + 19]) {} // arenas never close in this test
     ENTS = ENTS.filter(e => !e.foe);
@@ -38,12 +39,13 @@ const out = G.R(ctx, `(() => {
     for (const d of [-1, 1]) {
       const k = { [D(d)]: 1 };
       macros.push({ seq: [[10, k]], air: {} });
-      for (const run of [0, 14]) for (const hold of [4, 12, 40]) for (const ad of [d, 0, -d]) macros.push({ seq: [[run, k], [hold, Object.assign({ b: 1 }, run ? k : {})]], air: ad ? { [D(ad)]: 1 } : {} });
+      for (const run of [0, 14, 30]) for (const hold of [4, 12, 40]) for (const ad of [d, 0, -d]) macros.push({ seq: [[run, k], [hold, Object.assign({ b: 1 }, run ? k : {})]], air: ad ? { [D(ad)]: 1 } : {} });
       for (const at of [0, 10, 18]) macros.push({ seq: [[14, k], [at, Object.assign({ b: 1 }, k)], [1, { up: 1, a: 1 }]], air: {} });
       macros.push({ seq: [[1, { up: 1, a: 1, [D(d)]: 0 }]], air: {} });
       if (RULES.spindash) macros.push({ seq: [[1, k], [3, { down: 1 }], [1, { down: 1, b: 1 }], [2, { down: 1 }], [1, { down: 1, b: 1 }], [2, { down: 1 }], [1, { down: 1, b: 1 }], [16, {}]], air: {} });
       if (RULES.puff) for (const n of [3, 6, 10, 16]) { const seq = [[10, k], [1, Object.assign({ b: 1 }, k)], [8, k]]; for (let i = 0; i < n; i++) seq.push([1, Object.assign({ b: 1 }, k)], [9, k]); macros.push({ seq, air: k }); }
-      if (RULES.knux) for (const run of [0, 14]) for (const w of [4, 12]) macros.push({ seq: [[run, k], [6, Object.assign({ b: 1 }, k)], [w, k], [1, Object.assign({ b: 1 }, k)]], air: Object.assign({ b: 1, up: 1 }, k) });
+      if (RULES.knux || (RULES.c3k && PL.char === 'knux')) for (const run of [0, 14]) for (const w of [4, 12]) macros.push({ seq: [[run, k], [6, Object.assign({ b: 1 }, k)], [w, k], [1, Object.assign({ b: 1 }, k)]], air: Object.assign({ b: 1, up: 1 }, k) });
+      if (RULES.c3k && PL.char === 'tales') for (const run of [0, 14]) macros.push({ seq: [[run, k], [10, Object.assign({ b: 1 }, k)], [2, k], [1, Object.assign({ b: 1 }, k)]], air: k }); // Tales: jump, tap again to fly, then glide-sink across
       if (RULES.mx) { // dash, dash-jump, wall kicks up one wall, wall kicks up a shaft
         macros.push({ seq: [[1, Object.assign({ down: 1, b: 1 }, k)], [22, k]], air: k });
         for (const h of [6, 14, 30]) for (const ad of [k, {}]) macros.push({ seq: [[1, Object.assign({ down: 1, b: 1 }, k)], [3, k], [h, Object.assign({ b: 1 }, k)]], air: ad });

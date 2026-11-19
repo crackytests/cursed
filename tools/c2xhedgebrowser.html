@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>CARL 2 EXTREME - The No-Reading Edition (USA) [SUPER-16]</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
+#wrap{position:absolute;inset:0;margin:auto;box-shadow:0 0 70px rgba(255,73,0,.22)}
+canvas,#grid{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+#grid{pointer-events:none}
+</style></head>
+<body>
+<div id="wrap"><canvas id="c" width="320" height="224"></canvas><div id="grid"></div></div>
+<script src="../g2/engine2.js?sonicqa=1791869984061"></script>
+<script src="../g2/fm.js?sonicqa=1791869984061"></script>
+<script src="../pk/pkart.js?sonicqa=1791869984061"></script>
+<script src="../g2/cast.js?sonicqa=1791869984061"></script>
+<script src="../carl2/c2art.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xmusic.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xart.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xplat.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xboss.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xlevels.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xbart.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xbonus.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xcarts.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xmario.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xsmw2.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xhedge.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xhedge2.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xhedge3.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xmega.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xvania.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xcarby.js?sonicqa=1791869984061"></script>
+<script src="../c2x/xmain.js?sonicqa=1791869984061"></script>
+<script>const testArgs = new URLSearchParams(location.search); const testCart = cartOf(testArgs.get("cart") || "hc3"); anyKey = true; fit(); requestAnimationFrame(loop); run(() => { if(testArgs.get('stage')){const def=LEVELS.find(l=>l.id===testArgs.get('stage'));RUN.camp=def.camp;RUN.x={};RUN.char='carl';loadLevel(def);LV.finish=r=>{DBG.result=r;};scene=worldScene;CUT=0;if(testArgs.has('boss')){PL.x=PL.cx=(def.boss.at-12)*TS+3;PL.y=PL.cy=12*TS-PL.h;respawnState();}return;} if (testArgs.get("special") === "ufo") { RUN.camp=testCart.id; RUN.x={}; loadLevel(LEVELS.find(l=>l.camp===testCart.id)); LV.finish=()=>{}; scene=worldScene; CUT=1; return ufoSpecial(0); } return playCart(testCart, "start", testArgs.get("char") || "carl"); });</script>
+<script>setInterval(()=>{document.title="SONIC QA " + (LV?LV.def.id:"boot")+" FADE "+post.fade+" CUT "+CUT+" MODE "+DBG.mode+" BOSS "+(BOSS?BOSS.hp:"none")+" RESULT "+DBG.result+" FRAME "+frame;},250);</script></body></html>

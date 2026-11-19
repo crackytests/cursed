@@ -36,6 +36,7 @@ function carlSide(pose, f = 0, acc) {
     else { leg(6, 3, 0); leg(9, 3, 0); }
     if (acc === 'cape') { const fl = pose === 'run' ? f & 1 : pose === 'jump' || pose === 'fall' ? 2 : 0; g.line(ox + 6, oy + 14, ox - 1 - fl, oy + 22 - fl * 2, 15); g.r(ox + 1 - fl, oy + 15, 5, 7 - fl, 15); g.r(ox - fl, oy + 21 - fl * 2, 4, 2, 15); }
     if (acc === 'tails') { const k = (f + (pose === 'run' ? 0 : 1)) & 1; g.e(ox + 2, oy + 17 - k, 3, 2, 15); g.e(ox, oy + 19 + k, 3, 2, 15); g.p(ox - 2, oy + 17 - k, 9); g.p(ox - 3, oy + 20 + k, 9); }
+    if (acc === 'tail') { g.e(ox + 1, oy + 18, 3.2, 3, 15); g.r(ox - 2, oy + 17, 6, 1, 1); g.r(ox - 1, oy + 20, 5, 1, 1); }
     // body: hoodie, bow tie, gold trim
     g.r(ox + 6, oy + 14, 5, 6, 10); g.r(ox + 7, oy + 15, 1, 5, 11); g.r(ox + 8, oy + 14, 3, 2, 12); g.p(ox + 9, oy + 14, 11);
     // arm
@@ -54,6 +55,7 @@ function carlSide(pose, f = 0, acc) {
     if (acc === 'dreads') for (let i = 0; i < 4; i++) { g.line(ox + 3, oy + 5 + i * 3, ox - 2, oy + 9 + i * 3, 15); g.line(ox + 3, oy + 6 + i * 3, ox - 1, oy + 10 + i * 3, 15); }
     if (acc === 'spikes') for (let i = 0; i < 4; i++) g.line(ox + 2 + i * 3, oy + 2, ox + 1 + i * 4, oy - 3 + (i & 1), 5);
     if (acc === 'quills') for (let i = 0; i < 3; i++) { g.line(ox + 2, oy + 6 + i * 3, ox - 2, oy + 7 + i * 3, 15); g.line(ox + 2, oy + 7 + i * 3, ox - 1, oy + 8 + i * 3, 15); }
+    if (acc === 'bunnyears') { for (const x of [ox + 3, ox + 9]) { g.r(x, 0, 3, 7, 9); g.r(x + 1, 1, 1, 5, 15); } }
     const hurtEye = pose === 'hurt';
     if (acc === 'shades') { g.r(ox + 9, oy + 8, 6, 3, 15); g.r(ox + 6, oy + 8, 3, 1, 15); g.p(ox + 10, oy + 8, 9); }
     else { g.e(ox + 12, oy + 9.5, 2.3, 2.7, 7); if (hurtEye) { g.p(ox + 11, oy + 9, 8); g.p(ox + 13, oy + 10, 8); g.p(ox + 12, oy + 10, 8); } else { g.p(ox + 13, oy + 10, 8); g.p(ox + 12, oy + 10, 8); g.p(ox + 11, oy + 8, 9); } }
@@ -85,6 +87,7 @@ XS.bongUp = bongShape('MINI');
 XS.bong = [0, 1, 2, 3].map(r => rotSpr(XS.bongUp, r));
 XS.ring = outline(spr(12, 12, g => { g.e(6, 6, 5, 5, 7); g.e(6, 6, 3, 3, 0); g.r(5, 0, 2, 2, 11); g.p(4, 2, 6); }), 1);
 XS.flame = [0, 1, 2].map(f => spr(10, 10, g => { g.e(5, 6, 4 - f * .6, 3.5 - f * .5, 9); g.e(5, 6.5, 2.5 - f * .4, 2.2 - f * .3, 8); g.e(5, 7, 1.2, 1, 10); }));
+XS.fireball = outline(spr(14, 8, g => { g.e(8, 4, 5, 3, 9); g.line(1, 1, 6, 3, 9); g.line(1, 6, 6, 5, 9); g.e(8, 4, 3.2, 2, 8); g.e(9, 4, 1.6, 1, 10); }), 1);
 XS.bubble = [spr(6, 6, g => { g.e(3, 3, 2.6, 2.6, 2); g.e(3, 3, 1.6, 1.6, 0); g.p(2, 2, 6); }), spr(4, 4, g => { g.e(2, 2, 1.8, 1.8, 2); g.p(1, 1, 6); })];
 
 // ---------------- pickups ----------------

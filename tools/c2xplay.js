@@ -9,20 +9,24 @@ const live = load(), planner = load();
 G.R(planner, BFS);
 const errs = []; live.console = Object.assign({}, console, { error: (...a) => errs.push(a.map(String).join(' ')) });
 const R = s => G.R(live, s);
+R('present = () => {};'); // VM screenshots read FB; copying it to a fake canvas wastes playthrough time
+R('worldScene.draw = () => { if (frame % 120 === 0) worldDraw(); };');
 R(`anyKey = true; DBG.log = []; DBG.log.push = (...a) => { console.log('  ' + a.join(' ')); return Array.prototype.push.apply(DBG.log, a); }; const _die = die; die = why => { if (!PL.dead) DBG.log.push('DIED ' + LV.def.id + ' x=' + (PL.x / 16 | 0) + ' y=' + (PL.y / 16 | 0) + ' why=' + why + ' hp=' + PL.hp + ' lives=' + RUN.lives + (BOSS ? ' boss=' + BOSS.name + ':' + BOSS.hp : '')); _die(why); };
-  const _ouch = ouch; ouch = (n, why) => { if (PL.hurt <= 0 && !PL.dead) DBG.log.push('hurt ' + LV.def.id + ' x=' + (PL.x / 16 | 0) + ' ' + (why || '') + ' near=' + (ENTS.filter(e => e.foe && !e.dead && Math.abs(e.x - PL.x) < 40).map(e => e.kind).join('/') || (SHOTS.length ? 'shot' : BOSS ? 'boss' : '?'))); _ouch(n, why); };
+  const _ouch = ouch; ouch = (n, why, src) => { if (PL.hurt <= 0 && !PL.dead) DBG.log.push('hurt ' + LV.def.id + ' x=' + (PL.x / 16 | 0) + ' ' + (why || '') + ' near=' + (ENTS.filter(e => e.foe && !e.dead && Math.abs(e.x - PL.x) < 40).map(e => e.kind).join('/') || (SHOTS.length ? 'shot' : BOSS ? 'boss' : '?'))); _ouch(n, why, src); };
   run(boot);`);
-if (process.env.CART) R(`RUN.cartFrom = ${+process.env.CARTLV || 0}; titleScreen = async () => { await playCart(CARTS.find(c => c.id === '${process.env.CART}')); DBG.done = 1; };`);
+if (process.env.CART) R(`RUN.cartFrom = ${+process.env.CARTLV || 0}; titleScreen = async () => { await playCart(CATALOG.find(c => c.id === '${process.env.CART}') || CARTS.find(c => c.id === '${process.env.CART}')); DBG.done = 1; };`);
+if (process.env.CHAR) R(`const _playCart = playCart; playCart = async (c, m, ch) => _playCart(c, m, '${process.env.CHAR}');`);
 if (+startLv) R(`const _game = game; game = () => { RUN.lv = ${+startLv}; return _game(); }; intro = async () => {};`);
 // underwater: a tile path through open water (2 tiles of headroom), steered with strokes
 R(`function swimNext(goalX) {
-  const open = (x, y) => !solidAt(x, y) && !solidAt(x, y + 1) && y >= LV.water - 1;
+  const open = (x, y) => !solidAt(x, y) && !solidAt(x, y + 1);
   const sx = Math.floor((PL.x + 5) / 16), sy = Math.floor((PL.y + 2) / 16);
   let tgt = null; const vents = ENTS.filter(e => e.kind === 'vent');
   if (PL.air < 35 && vents.length) { const v = vents.reduce((a, b) => Math.abs(b.x - PL.x) < Math.abs(a.x - PL.x) ? b : a); if (Math.abs(v.x - PL.x) < 260) tgt = [Math.floor(v.x / 16), Math.floor(v.y / 16) - 2]; }
+  const goal = ENTS.find(e=>e.kind==='goal');
   const prev = new Map(), Q = [[sx, sy]]; prev.set(sx + ',' + sy, null); let end = null;
   while (Q.length) { const [x, y] = Q.shift();
-    if (tgt ? (x === tgt[0] && y === tgt[1]) : x * 16 > goalX) { end = x + ',' + y; break; }
+    if (tgt ? (x === tgt[0] && y === tgt[1]) : (!LV.def.boss || ARENA) && goal ? overlap({x:x*16+3,y:y*16+4,w:10,h:20},goal) : Math.abs(x * 16-goalX)<16) { end = x + ',' + y; break; }
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (!prev.has(k) && inMap(nx, ny) && open(nx, ny)) { prev.set(k, x + ',' + y); Q.push([nx, ny]); } } }
   if (!end) return null;
   const path = []; for (let k = end; k; k = prev.get(k)) path.unshift(k.split(',').map(Number));
@@ -31,26 +35,33 @@ R(`function swimNext(goalX) {
 const KEYS = ['up', 'down', 'left', 'right', 'a', 'b', 'c', 'start'];
 const setKeys = k => R(KEYS.map(n => `kb.${n} = ${k[n] ? 1 : 0}`).join(';'));
 let arenaT = 0, F = 0, T = 0, plan = null, seg = 0, fi = 0, burnT = 0, lvFrames = 0, lastLv = '', stats = {}, replans = 0, shotN = 0, lastX = 0, stall = 0;
-function shot(tag) { const out = path.join(__dirname, 'shots', 'play_' + String(shotN++).padStart(3, '0') + '_' + tag + '.png'); G.png(live, out, 2); return out; }
+let previousX = 0, blocked = 0;
+const secretsPlayed=new Set();
+const preciseStages = new Set(); let previousDeaths = 0;
+function shot(tag) { const out = path.join(__dirname, 'shots', 'play_' + String(shotN++).padStart(3, '0') + '_' + tag + '.png'); if (R('scene === worldScene')) R('worldDraw()'); G.png(live, out, 2); return out; }
 function makePlan() {
   const st = R(`(() => {
     const rings = ENTS.filter(e => e.kind === 'ring'), ropes = ENTS.filter(e => e.kind === 'rope');
     const pl = Object.assign({}, PL, { hang: PL.hang ? rings.indexOf(PL.hang) : -1, rope: PL.rope ? ropes.indexOf(PL.rope) : -1, lastRope: PL.lastRope ? ropes.indexOf(PL.lastRope) : -1 });
-    const g = ENTS.filter(e => e.kind === 'goal').sort((a, b) => a.x - b.x)[0], far = PL.x + 30 * 16; // plan in chunks: ~30 tiles at a time
+    const g = ENTS.filter(e => e.kind === 'goal').sort((a, b) => a.x - b.x)[0], far = PL.x + 16 * 16; // short chunks recover quickly after a knockback
     let goal = LV.def.boss && !ARENA ? { x: LV.def.boss.at * 16 + 56 } : 'goal';
     if (goal === 'goal' ? g && g.x > far : goal.x > far) goal = { x: far };
-    return JSON.stringify({ lv: LEVELS.indexOf(LV.def), g: LV.g, pl, ropes: ropes.map(r => [r.th, r.w]), goal, got: RUN.got, fr: frame }); // fr: the appearing blocks run on the frame clock
+    if(RULES.mega || RULES.vania || RULES.puff){const post=ENTS.filter(e=>e.kind==='post'&&!e.lit&&e.x>PL.x-12&&e.x<far).sort((a,b)=>a.x-b.x)[0];if(post)goal={x:post.x,y:post.y,h:post.h,checkpoint:true};}
+    return JSON.stringify({ lv: LEVELS.indexOf(LV.def), g: LV.g, boardDone:LV.boardDone, keys: Object.fromEntries(["up","down","left","right","a","b","c"].map(k=>[k,held[k]])), pl, bars: ENTS.filter(e=>e.kind==='firebar').map(e=>e.a), char: RUN.char, camp: RUN.camp, x: RUN.x, bux: RUN.bux, ropes: ropes.map(r => [r.th, r.w]), lifts: ENTS.filter(e=>e.kind==='lift').map(e=>({x:e.x,y:e.y,ph:e.ph,sp:e.sp,px:e.px,py:e.py,dx:e.dx,dy:e.dy,rider:e.rider})), goal, got: RUN.got, fr: frame });
   })()`);
   const t0 = Date.now();
   const res = G.R(planner, `(() => { const S = ${st};
-    RUN.got = S.got; loadLevel(LEVELS[S.lv]); LV.finish = () => {}; frame = S.fr;
+    RUN.got = S.got; RUN.char = S.char; RUN.camp = S.camp; RUN.x = S.x; RUN.bux = S.bux; loadLevel(LEVELS[S.lv]); LV.finish = () => {}; frame = S.fr;
+    LV.boardDone=S.boardDone;
     LV.g = S.g.map(r => r.map(c => c === 'W' || c === 'w' ? '.' : c));
     ENTS = ENTS.filter(e => !e.foe && e.kind !== 'post');
     const rings = ENTS.filter(e => e.kind === 'ring'), ropes = ENTS.filter(e => e.kind === 'rope');
     S.ropes.forEach((v, i) => { ropes[i].th = v[0]; ropes[i].w = v[1]; });
+    ENTS.filter(e=>e.kind==='firebar').forEach((e,i)=>{e.a=S.bars[i];});
+    ENTS.filter(e=>e.kind==='lift').forEach((e,i)=>Object.assign(e,S.lifts[i]));
     Object.assign(PL, S.pl); PL.hang = S.pl.hang >= 0 ? rings[S.pl.hang] : null; PL.rope = S.pl.rope >= 0 ? ropes[S.pl.rope] : null; PL.lastRope = S.pl.lastRope >= 0 ? ropes[S.pl.lastRope] : null;
-    PL.hurt = 0; PL.dead = 0; PL.hp = 3; BONG = null; BOSS = null; ARENA = null; LV.lock = null; PL.scr = 0;
-    return JSON.stringify(planRoute({ goal: S.goal, maxSims: 50000 }));
+    PL.dead = 0; PL.hp = 3; BONG = null; BOSS = null; ARENA = null; LV.lock = null; PL.scr = 0;
+    return JSON.stringify(planRoute({ goal: S.goal, initialKeys:S.keys, maxSims: 50000 }));
   })()`);
   replans++;
   const p = JSON.parse(res);
@@ -65,21 +76,88 @@ function overlay(k, upcoming) {
     const near = ahead.some(e => Math.abs(e.x + e.w / 2 - PL.x - 5) < 46);
     const shot = SHOTS.some(q => q.burn && Math.abs(q.x - PL.x) < 50 && Math.abs(q.y - PL.y - 8) < 18);
     const tx = Math.floor((PL.x + 5 + PL.face * 18) / 16); let wall = false; for (const y of [PL.y + 2, PL.y + 12, PL.y + 19]) if (tileAt(tx, Math.floor(y / 16)) === 'W') wall = true;
-    return { ahead: ahead.length, near, shot, wall, bong: !!BONG, wet: swimming(), hot: PL.hot, puff: PL.puff };
+    return { ahead: ahead.length, near, shot, wall, roll:!!RULES.ball && PL.on && Math.abs(PL.vx)>1.5 && ahead.some(e=>!e.spiky), bong: !!BONG, wet: swimming(), hot: PL.hot, puff: PL.puff };
   })())`));
   const needA = upcoming.some(u => u.a || u.up);
+  if (R('PL.carry === "dreamkey"')) return k;
   if (s.ahead && !s.bong && !needA && !s.puff && (T & 7) === 0) k = Object.assign({}, k, { a: 1 });
   if ((s.near || s.shot || s.wall) && !s.wet && !s.hot) k = Object.assign({}, k, { c: 1 });
+  if(R('!!RULES.mega && PL.on') && s.near && !k.down)k=Object.assign({},k,{b:1});
+  if(s.roll && !k.b && !k.up && !upcoming.slice(0,8).some(u=>u.b))k=Object.assign({},k,{down:1});
   return k;
 }
 function bossKeys() {
-  const b = JSON.parse(R(`JSON.stringify((() => { if (!BOSS) return null; const B = BOSS, hb = B.hitbox(); const rings = ENTS.filter(e => e.kind === 'ring');
-    return { id: LV.def.boss.id, x: hb.x + hb.w / 2, y: hb.y + hb.h / 2, w: hb.w, st: B.st, t: B.t, dir: B.dir, open: B.open, daze: B.daze, shield: B.shield ? B.shield.filter(s => s.alive).length : 0, dying: B.dying,
-      px: PL.x + 5, py: PL.y + 10, on: PL.on, hang: !!PL.hang, face: PL.face, bong: !!BONG, air: PL.air, hot: PL.hot, wet: swimming(), x0: ARENA.x0,
+  const b = JSON.parse(R(`JSON.stringify((() => { if (!BOSS) return null; const B = BOSS, target = B.hitbox(), hb = target.w ? target : B; const rings = ENTS.filter(e => e.kind === 'ring');
+    return { id: LV.def.boss.id, x: hb.x + hb.w / 2, y: hb.y + hb.h / 2, w: hb.w, st: B.st, t: B.t, dir: B.dir, open: B.open, sweep:B.sweep, daze: B.daze, shield: B.shield ? B.shield.filter(s => s.alive).length : 0, dying: B.dying,
+      px: PL.x + 5, py: PL.y + 10, vx: PL.vx, on: PL.on, hang: !!PL.hang, face: PL.face, bong: !!BONG, air: PL.air, hot: PL.hot, wet: swimming(), x0: ARENA.x0,
       waves: SHOTS.filter(s => s.wave).map(s => [s.x, s.vx]), shots: SHOTS.map(s => [s.x + s.w / 2, s.y + s.h / 2, s.vx]), ball: B.ball ? [B.ball().cx, B.ball().cy] : null, sv: B.sv || 0, ph: B.ph, gl: B.gl, letters: SHOTS.filter(s => s.ch).map(s => [s.x, s.y]), rings: rings.map(r => [r.x, r.y]), vents: ENTS.filter(e => e.kind === 'vent').map(v => v.x) }; })())`));
   if (!b || b.dying) return {};
   const k = {}, dx = b.x - b.px, toward = dx > 0 ? 'right' : 'left', away = dx > 0 ? 'left' : 'right', adx = Math.abs(dx);
   const tap = n => (F % n) === 0;
+  if (b.id === 'bosser' || b.id==='bosswart' || b.id==='sphinx' || b.id.startsWith('imp')) {
+    const axe = R('ENTS.find(e=>e.kind==="axe" && !e.dead)?.x');
+    if (axe !== undefined) {
+      k[axe > b.px ? 'right' : 'left'] = 1;
+      if (!b.on || adx < 52 && b.x > b.px) k.b = !b.on || tap(2);
+      if (!b.bong && tap(6)) k.a = 1;
+      return k;
+    }
+  }
+  if (R('!!RULES.smw2')) {
+    if (R('(PL.eggs | 0) === 0')) {
+      const x = R('ENTS.filter(e=>e.kind==="eggbox" && e.x>ARENA.x0 && e.x<ARENA.x1)[0].x + 8');
+      if (Math.abs(x - b.px) > 4) k[x > b.px ? 'right' : 'left'] = 1;
+      return k;
+    }
+    if (adx > 64) k[toward] = 1; else if (adx < 48) k[away] = 1;
+    else if ((dx > 0) !== (b.face > 0)) k[toward] = 1;
+    if (b.on && tap(24) && b.shots.some(([x,y,vx])=>Math.abs(x-b.px)<38 && Math.abs(y-b.py)<20 && (x-b.px)*vx<=0)) k.b = 1;
+    if (adx < 100 && (dx > 0) === (b.face > 0) && tap(16)) k.a = 1;
+    return k;
+  }
+  if(b.id==='zapper') {
+    const edge=b.px<b.x0+48 || b.px>b.x0+272;
+    if(edge && adx<64){k[toward]=1;k.b=!b.on||tap(2);}
+    else {const lo=b.sweep?32:60, hi=b.sweep?44:74;if(adx<lo)k[away]=1;else if(adx>hi || (dx>0)!==(b.face>0))k[toward]=1;}
+    const dy=b.y-b.py;
+    if(b.sweep && dy< -18)k.up=1;
+    if(b.sweep && (!b.on || adx<55 && tap(2)))k.b=1;
+    if(!b.bong && tap(6) && (dx>0)===(b.face>0))k.a=1;
+    if(b.on && b.shots.some(([x,y,vx])=>Math.abs(x-b.px)<44 && Math.abs(y-b.py)<20 && (x-b.px)*vx<=0) && tap(6))k.b=1;
+    return k;
+  }
+  if(b.id==='grinder') {
+    // Sidestep the locked drop; attack while the weak spot descends through throwing height.
+    if(b.st==='grind') {if(adx<28)k[away]=1;else if(adx>46 || (dx>0)!==(b.face>0))k[toward]=1;
+      if(b.y-b.py< -18)k.up=1;
+      if(b.y-b.py> -80 && !b.bong && tap(2) && (dx>0)===(b.face>0))k.a=1;
+    } else {const tx=b.x0+144;if(Math.abs(tx-b.px)>4)k[tx>b.px?'right':'left']=1;}
+    return k;
+  }
+  if (R('!!RULES.speed')) {
+    const facing = (dx > 0) === (b.face > 0), dy = b.y - b.py;
+    if (adx > 70) k[toward] = 1;
+    else if (adx < 48) k[away] = 1;
+    else if (!facing) k[toward] = 1;
+    else if (Math.abs(b.vx) > .4) k[b.vx > 0 ? 'left' : 'right'] = 1;
+    if (b.wet) {
+      if (dy < -10 && tap(10)) k.b = 1;
+      if (dy > 12) k.down = 1;
+    } else {
+      const danger = b.shots.some(([x,y,vx]) => Math.abs(x-b.px) < 45 && (x-b.px)*vx <= 0 && Math.abs(y-b.py) < 22);
+      if (b.on && (danger || dy < -12 && dy > -65 || adx < 40) && tap(24)) k.b = 1;
+    }
+    if (dy < -25 && !b.wet) { // aim the real diagonal hook throw at ceiling-mounted targets
+      const want = Math.min(78, -dy);
+      delete k.left; delete k.right;
+      if (adx < want - 8) k[away] = 1; else if (adx > want + 8 || !facing) k[toward] = 1;
+      k.up = 1;
+    }
+    if (adx < 48 && (b.px < b.x0+32 || b.px > b.x0+288)) { delete k[away]; k[toward]=1; if(!b.wet) k.b=F%42<24; }
+    if (!b.bong && (facing || k[toward]) && tap(6)) k.a = 1;
+    if (!b.wet && dy < -12) k.b = F % 42 < 24;
+    return k;
+  }
   if (b.id === 'robo') {
     if (b.hang) {
       if ((b.st === 'walk' || b.st === 'dizzy') && adx > 50) k.down = 1;
@@ -103,13 +181,35 @@ function bossKeys() {
     if (b.open > 0 && !b.bong && (dx > 0) === (b.face > 0) && Math.abs(b.py - ty) < 26) k.a = 1;
     return k;
   }
-  if (['bosser', 'intern', 'robux', 'mecha', 'knux', 'staple', 'dracu', 'dedede', 'signa'].includes(b.id)) { // the bonus carts: keep a distance, face it, bong it
+  if(b.id==='dracu') {
+    const facing=(dx>0)===(b.face>0);
+    if(adx>46 || !facing)k[toward]=1;else if(adx<38)k[away]=1;
+    if(adx<52 && facing && !b.hot)k.c=1;
+    if(!b.on || b.shots.some(([x,y,vx])=>Math.abs(x-b.px)<50 && Math.abs(y-b.py)<24 && (x-b.px)*vx<=0))k.b=1;
+    if(!b.bong && facing && tap(6))k.a=1;
+    return k;
+  }
+  if (['bosser', 'intern', 'robux', 'mecha', 'knux', 'staple', 'dracu', 'dedede', 'signa','boomboom','warcarl','clerk','bomber','snake','contractor','bosswart','sphinx','usher','seahorse'].includes(b.id) || b.id.startsWith('imp') || b.id.startsWith('sm2g')) { // keep a distance, face it, bong it
     const facing = (dx > 0) === (b.face > 0);
+    if (R('!!RULES.smb2')) {
+      if(!R('!!PL.carry')) {
+        const tx=R('ENTS.find(e=>e.kind==="vegpatch").x+8');
+        if(Math.abs(tx-b.px)>8)k[tx>b.px?'right':'left']=1;
+        else if(tap(6))k.a=1;
+      } else {
+        if(adx>55)k[toward]=1;else if(adx<38)k[away]=1;else if(!facing)k[toward]=1;
+        if(adx<65 && facing && Math.abs(b.y-b.py+17)<28 && tap(6))k.a=1;
+      }
+      if(b.on && adx<32)k.b=1;
+      if(b.on && b.shots.some(([x,y,vx])=>Math.abs(x-b.px)<60 && Math.abs(y-b.py)<32 && (x-b.px)*vx<=0))k.b=1;
+      if(b.id==='snake')k.b=F%42<30;
+      return k;
+    }
     const danger = b.shots.some(([x, y, vx]) => Math.abs(x - b.px) < 46 && (x - b.px) * vx <= 0 && y > b.py - 14 && y < b.py + 14)
       || (b.ball && Math.abs(b.ball[0] - b.px) < 48 && b.ball[1] > b.py - 22)
       || (((b.st === 'dash' && Math.sign(b.dir) === Math.sign(-dx)) || (b.st === 'shell' && b.sv * dx < 0) || (b.st === 'punch' && b.t > 14)) && adx < 70);
-    if (danger && b.on) { k.b = 1; if (b.id !== 'robux') k[toward] = 1; return k; }
-    if (!b.on) { if (adx < 50 && b.y > b.py - 20) k[away] = 1; return k; }
+    if (danger && b.on) { k.b = 1; if (!b.bong && facing && tap(6)) k.a = 1; return k; }
+    if (!b.on) { if (adx < 50 && b.y > b.py - 20) k[away] = 1; if (!b.bong && facing && Math.abs(b.y-b.py)<28 && tap(6)) k.a = 1; return k; }
     if (b.y < b.py - 28) { // overhead: hookshot goes up and forward at 45 degrees
       const want = Math.min(80, b.py - b.y);
       if (adx < want - 12 && Math.abs(b.px - b.x0 - 160) < 120) k[away] = 1; else if (adx < want - 12) { k[b.px < b.x0 + 160 ? 'right' : 'left'] = 1; } else if (adx > want + 12) k[toward] = 1; else if (!facing) k[toward] = 1; else if (!b.bong && tap(6)) { k.up = 1; k.a = 1; }
@@ -137,19 +237,83 @@ function bossKeys() {
   for (let f = 0; f < +MAXF; f++) {
     const sc = R(`scene === worldScene ? (PL.dead ? 'dead' : CUT ? 'cut' : 'play') : 'menu'`);
     let k = {};
-    if (sc === 'menu') { k = (f % 24) < 2 ? { a: 1 } : {}; plan = null; }
-    else if (sc === 'dead' || sc === 'cut') { plan = null; }
+    if(R('scene!==worldScene && !!(scene && scene.__sml)')) {
+      const s=JSON.parse(R('JSON.stringify(scene.__sml)'));
+      const target=s.foes.filter(e=>e.x>120).sort((a,b)=>a.x-b.x)[0];
+      const danger=[...s.foes.filter(e=>e.x<110&&e.x>40),...s.foes.flatMap(e=>e.shots||[]).filter(e=>e.x<140&&e.x>40)].find(e=>Math.abs(e.y-s.y)<32);
+      const y=danger && !s.inv ? Math.max(30,Math.min(200,s.y+(danger.y>s.y?-50:50))) : target?target.y+5:110;
+      k={a:F%14===0};
+      if(s.y>y+4 || s.vy>1.5 && s.y>y-6)k.up=1;
+      else if(s.y<y-4 || s.vy< -1.5 && s.y<y+6)k.down=1;
+      plan=null;
+    }
+    else if (sc === 'menu') { k = (f % 24) < 2 ? { a: 1 } : {}; plan = null; }
+    else if (sc === 'dead') { plan = null; }
+    else if (sc === 'cut') { k = (f%24)<2 ? {a:1} : {}; plan = null; }
     else {
       const lv = R('LV.def.id');
-      if (lv !== lastLv) { if (lastLv) stats[lastLv].frames = lvFrames; lastLv = lv; lvFrames = 0; stats[lv] = { deaths: 0 }; lastX = 0; stall = 0; R(`DBG.log.push('LEVEL ' + LV.def.id + ' lives=' + RUN.lives)`); if (process.env.SHOTS) shot(lv + '_start'); }
+      if(R('DBG.playLV!==LV')){R('DBG.playLV=LV');lastX=0;stall=0;arenaT=0;plan=null;blocked=0;}
+      const deaths = R('RUN.deaths');
+      if (deaths > previousDeaths) preciseStages.add(lv);
+      previousDeaths = deaths;
+      if (lv !== lastLv) { if(/^sm2[0-5]s$/.test(lastLv))secretsPlayed.add(+lastLv[3]); if (lastLv) stats[lastLv].frames = lvFrames; lastLv = lv; lvFrames = 0; stats[lv] = { deaths: 0 }; lastX = 0; stall = 0; R(`DBG.log.push('LEVEL ' + LV.def.id + ' lives=' + RUN.lives)`); if (process.env.SHOTS) shot(lv + '_start'); }
       lvFrames++;
-      const x = R('PL.x | 0'); if (R('!!ARENA')) { stall = 0; if (++arenaT > 15000) { R(`DBG.log.push('STALLED in boss fight ' + (BOSS ? BOSS.name + ' hp=' + BOSS.hp : '?'))`); shot(lv + '_bossstall'); break; } } else arenaT = 0; if (x > lastX + 16) { lastX = x; stall = 0; } else if (++stall > 9000) { R(`DBG.log.push('STALLED ' + LV.def.id + ' x=' + (PL.x / 16 | 0) + ' y=' + (PL.y / 16 | 0))`); console.log('stall shot', shot(lv + '_stall')); break; }
-      if (R('!!(BOSS && !BOSS.dying)')) {
-        if (R('(RUN.nerf[LV.def.id] || 0) >= 2 && !DBG.assist')) R(`DBG.assist = 1; DBG.log.push('BOT ASSIST: invulnerable for ' + BOSS.name); const _o2 = ouch; ouch = (n, w, s) => { if (!BOSS) _o2(n, w, s); };`);
+      const x = R('PL.x | 0'); if (R('!!(ARENA && LV.lock !== null)')) { stall = 0; if (++arenaT > 15000) { R(`DBG.log.push('STALLED in boss fight ' + (BOSS ? BOSS.name + ' hp=' + BOSS.hp : '?'))`); shot(lv + '_bossstall'); break; } } else arenaT = 0; if (x > lastX + 16) { lastX = x; stall = 0; } else if (++stall > 9000) { R(`DBG.log.push('STALLED ' + LV.def.id + ' x=' + (PL.x / 16 | 0) + ' y=' + (PL.y / 16 | 0))`); console.log('stall shot', shot(lv + '_stall')); break; }
+      if(R('!!LV.def.mapDoors')) {
+        plan=null;
+        const chosen=JSON.parse(R('JSON.stringify(LV.def.mapDoors)')).find(d=>!R('RUN.x.zones & '+(1<<d.z)) || !secretsPlayed.has(d.z));
+        const tx=chosen?chosen.x*16+10:R('ENTS.find(e=>e.kind==="goal").x');
+        const dx=tx-R('PL.x');
+        if(Math.abs(dx)>4)k[dx>0?'right':'left']=1;else k.up=1;
+      }
+      else if (lv==='sm20s' && !R('RUN.x.bunny')) {
+        plan=null;const dx=30*16+3-R('PL.x');
+        if(Math.abs(dx)>3)k[dx>0?'right':'left']=1;else k.b=!R('PL.on') || F%2===0;
+      }
+      else if (R('!!(BOSS && !BOSS.dying)')) {
+        if (process.env.ASSIST === '1' && R('(RUN.nerf[LV.def.id] || 0) >= 2 && !DBG.assist')) R(`DBG.assist = 1; DBG.log.push('BOT ASSIST: invulnerable for ' + BOSS.name); if (!ouch.W2) { const _o2 = ouch; ouch = (n, w, s) => { if (!BOSS || !DBG.assist) _o2(n, w, s); }; ouch.W2 = 1; };`);
         k = bossKeys(); plan = null; }
       else if (R('!!DBG.assist && !ARENA')) { R('DBG.assist = 0'); }
       else if (R('!!(ARENA && LV.lock)')) { k = {}; plan = null; } // waiting for the boss to arrive
-      else if (R('LV.def.water !== undefined && swimming() && !(ARENA && !LV.lock)')) {
+      else if (R('!!ARENA && !BOSS && LV.lock === null && ENTS.find(e=>e.kind==="goal").x < PL.x')) { // some cleared arenas have their exit behind the player
+        plan = null;
+        const gx = R('ENTS.find(e=>e.kind==="goal").x');
+        k = { [gx > R('PL.x') ? 'right' : 'left']:1 };
+      }
+      else if (R('!!RULES.smb2 && PL.carry!=="dreamkey" && (ENTS.some(e=>e.kind==="dream" && !e.dead && Math.abs(e.x-PL.x)<500) || Object.entries(LV.def.items||{}).some(([p,it])=>{const[x,y]=p.split(",").map(Number);return it==="dream" && LV.g[y][x]==="?" && Math.abs(x*16-PL.x)<180;}))')) {
+        plan=null;
+        const tx=R('ENTS.find(e=>e.kind==="dream" && !e.dead)?.x ?? Object.entries(LV.def.items).find(([p,it])=>{const[x,y]=p.split(",").map(Number);return it==="dream" && LV.g[y][x]==="?";})[0].split(",")[0]*16+3');
+        const dx=tx-R('PL.x');
+        if(Math.abs(dx)>3) k[dx>0?'right':'left']=1;
+        else k.b=R('!PL.on') || F%2===0;
+        const key=JSON.parse(R('JSON.stringify(ENTS.find(e=>e.kind==="dream" && !e.dead) || null)'));
+        if(key && R('PL.y')>key.y+16){if(R('PL.on') && R('PL.x')>key.x-28)k={left:1};else k={right:1,b:1};}
+        if(key && !R('PL.on'))k.b=1;
+        if(R('!!PL.carry') && F%6===0)k.a=1;
+        k=overlay(k,[]);
+      }
+      else if (!plan && !preciseStages.has(lv) && R('!swimming() && (RULES.speed && RUN.camp !== "son1" && !["sanctuary","cdspeed","metro","hillt","mvv","ooz","wilee","sky"].includes(LV.def.theme) && !(RUN.camp === "son2" && LV.def.theme === "casino") || !RULES.speed && !RULES.vania && !RULES.mx && !RULES.mega && !ENTS.some(e=>e.kind==="lift") && !LV.def.map)')) {
+        const s = JSON.parse(R(`JSON.stringify({on:PL.on, vx:PL.vx, face:PL.face, bong:!!BONG,
+          obstacle:boxHit(PL.x+PL.w+10,PL.y,12,PL.h-2,solidAt),
+          high: solidAt(Math.floor((PL.x+PL.w+10)/TS),Math.floor((PL.y-48)/TS)),
+          bumper: ENTS.some(e=>e.kind==='bumper' && e.x>PL.x && e.x-PL.x<40 && Math.abs(e.y-PL.y-10)<32),
+          foe: ENTS.some(e=>e.foe && !e.dead && !e.spiky && e.x>PL.x && e.x-PL.x<90 && Math.abs(e.y-PL.y)<28),
+          char:PL.char, jumped:PL.jumped, sprung:PL.sprung, glide:PL.glide, fly:PL.fly,
+          climb:PL.climb, spin:!!RULES.spindash, rock:tileAt(Math.floor((PL.x+PL.w+12)/TS),Math.floor((PL.y+PL.h-4)/TS))==='Z',
+          gap: !solidAt(Math.floor((PL.x+PL.w+12)/TS),Math.floor((PL.y+PL.h+2)/TS)) && tileAt(Math.floor((PL.x+PL.w+12)/TS),Math.floor((PL.y+PL.h+2)/TS)) !== '=',
+          spike: tileAt(Math.floor((PL.x+PL.w+20)/TS),Math.floor((PL.y+PL.h)/TS)) === '^'})`));
+        k = {right:1, b:!s.on};
+        const px = R('PL.x'); blocked = Math.abs(px-previousX)<.1 ? blocked+1 : 0; previousX=px;
+        if (blocked>90) { k = {}; if (s.on) { plan=makePlan(); seg=0; fi=0; blocked=0; } }
+        if (s.on && s.obstacle && s.high && Math.abs(s.vx)<.5) { plan = makePlan(); seg = 0; fi = 0; }
+        if (blocked<=90 && s.on && (s.obstacle || s.gap || s.spike || s.bumper)) k.b = F % 2 === 0;
+        if (s.on && s.foe && Math.abs(s.vx)>1.5 && !s.gap && !s.obstacle && !s.spike) k.down = 1;
+        if (!s.on && s.jumped && !s.sprung && (s.char==='knux' && !s.glide || s.char==='tales' && !s.fly)) k.b = F % 8 > 1;
+        if (s.rock && s.spin) k = {right:1,down:F%16<8,b:s.on && F%16<8 && F%2===0};
+        if (s.climb) k = {up:1};
+        k = overlay(k, []);
+      }
+      else if (R('LV.def.water !== undefined && swimming() && !BOSS')) {
         plan = null;
         const gx = R('LV.def.boss && !ARENA ? LV.def.boss.at * 16 + 60 : ENTS.find(e => e.kind === "goal").x');
         const w = JSON.parse(R(`JSON.stringify(swimNext(${gx}))`) || 'null');
@@ -187,6 +351,13 @@ function bossKeys() {
   }
   if (lastLv) stats[lastLv].frames = lvFrames;
   console.log(R(`DBG.log.join('\\n')`));
-  console.log('words', R('RUN.words'), 'bux', R('RUN.bux'), 'deaths', R('RUN.deaths'), 'replans', replans, 'errors', errs.length ? errs.slice(0, 5) : 'none');
+  const events = JSON.parse(R('JSON.stringify(DBG.log)'));
+  for (const event of events) if (event.startsWith('DIED ')) { const id=event.split(' ')[1]; if(stats[id]) stats[id].deaths++; }
+  console.log('words', R('RUN.words'), 'bux', R('RUN.bux'), 'deaths', events.filter(e=>e.startsWith('DIED ')).length, 'replans', replans, 'errors', errs.length ? errs.slice(0, 5) : 'none');
   console.log(JSON.stringify(stats));
-})().catch(e => console.log('ERR', e));
+  const cleared = process.env.CART ? R(`!!XMETA.carts[${JSON.stringify(process.env.CART)}] && !!DBG.done`) : R('XMETA.clears > 0');
+  console.log(cleared && !errs.length ? 'PLAYTHROUGH PASS' : 'PLAYTHROUGH INCOMPLETE');
+  if(!cleared)console.log(R('JSON.stringify({world:scene===worldScene,update:scene.update&&scene.update.toString().slice(0,90),card:CARD&&CARD.lines,shooter:scene.__sml&&{t:scene.__sml.t,hp:scene.__sml.hp,over:scene.__sml.over,dist:scene.__sml.dist},waiters:waiters.length})')); 
+  if (!cleared) console.log(R('JSON.stringify({stage:LV.def.id,x:PL.x,y:PL.y,vx:PL.vx,vy:PL.vy,on:PL.on,climb:PL.climb,roll:PL.roll,crouch:PL.crouch,boss:BOSS&&{name:BOSS.name,hp:BOSS.hp,st:BOSS.st},hurt:PL.hurt,cut:CUT,lock:LV.lock,done:LV.done,goal:ENTS.find(e=>e.kind==="goal")})'));
+  if (!cleared || errs.length) process.exitCode = 1;
+})().catch(e => { console.log('ERR', e); process.exitCode = 1; });

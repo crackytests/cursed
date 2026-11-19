@@ -56,11 +56,11 @@ async function titleScreen() {
   for (;;) {
     while (!(pressed.start || pressed.a)) await nextFrame();
     sfx('ok');
-    const opts = (sv ? ['CONTINUE', 'NEW GAME', 'CLOSET', 'OPTIONS'] : ['START', 'CLOSET', 'OPTIONS']).concat(XMETA.clears ? ['BONUS CARTS'] : []);
+    const opts = (sv ? ['CONTINUE', 'NEW GAME', 'CLOSET', 'OPTIONS'] : ['START', 'CLOSET', 'OPTIONS']).concat(['BONUS CARTS']);
     const i = await choose(opts, { x: 120, y: 140, cancel: 1 }); if (i < 0) continue;
     const o = opts[i];
     if (o === 'OPTIONS') { await bigCard(['OPTIONS', '', 'REMOVED.', 'TOO MANY WORDS.'], 90); continue; }
-    if (o === 'BONUS CARTS') { await bonusMenu(); continue; }
+    if (o === 'BONUS CARTS') { if (XMETA.clears) { await bonusMenu(); continue; } await bigCard(['BONUS CARTS.', '', 'UNLOCKS AFTER', 'BEATING THE GAME', 'ONCE.'], 90); continue; }
     if (o === 'CLOSET') { await closet(sv); S = carlSet(OUTFITS.find(o => o.id === RUN.outfit) || OUTFITS[0]); continue; }
     if (o === 'CONTINUE') { Object.assign(RUN, { lives: 5, lv: sv.lv || 0, outfit: RUN.outfit, words: sv.words || 0, bux: sv.bux || 0 }); await fadeOut(); return game(); }
     Object.assign(RUN, { lives: 5, lv: 0, bux: 0, words: 0, deaths: 0 }); saveX();
@@ -70,8 +70,10 @@ async function titleScreen() {
 
 // ---------------- the closet: the outfits. The only menu they kept ----------------
 const unlocked = o => o.id === 'classic' || XMETA.got[o.id];
+const CLOSET_PAGE = 8; // outfits per page; the dots and hints stay readable as the count grows
 async function closet(sv) {
   const prev = scene; let i = Math.max(0, OUTFITS.findIndex(o => o.id === RUN.outfit)), t = 0;
+  const pages = Math.max(1, Math.ceil(OUTFITS.length / CLOSET_PAGE));
   scene = { update() { t++; }, draw() {
     skyD(0, H, '#241036', '#6d2470'); ctext('CLOSET', 14, hex('#ffdb24'), BLACK, 2);
     const o = OUTFITS[i], ok = unlocked(o), S = carlSet(o);
@@ -79,13 +81,18 @@ async function closet(sv) {
     if (ok) drawScaled(S[['stand', 'run', 'jump', 'throw'][(t >> 6) & 3]][(t >> 3) & 3], 130, 62, S.P, 3);
     else { const s = S.stand[0]; for (let y = 0; y < s.h * 3; y++) for (let x = 0; x < s.w * 3; x++) if (s.d[((y / 3) | 0) * s.w + ((x / 3) | 0)]) pset(130 + x, 62 + y, hex('#241036')); ctext('?', 92, WHITE, BLACK, 3); }
     ctext(ok ? o.name : '???', 160, WHITE, BLACK, 2);
-    const cart = o.camp && CARTS.find(c => c.id === o.camp);
-    ctext(ok ? o.blurb : o.id === 'tux' ? 'SAVE LINDA' : cart ? (XMETA.clears ? (o.clear ? 'BEAT ' : 'HIDDEN IN ') + cart.name : 'BEAT THE GAME FIRST') : 'HIDDEN IN LEVEL ' + (LEVELS.findIndex(l => l.outfit === o.id) + 1), 182, UI.dim);
+    const cart = o.camp && CATALOG.find(c => c.id === o.camp);
+    let hint = ok ? o.blurb : o.id === 'tux' ? 'SAVE LINDA' : cart ? (XMETA.clears ? (o.clear ? 'BEAT ' : 'HIDDEN IN ') + cart.name : 'BEAT THE GAME FIRST') : 'HIDDEN IN LEVEL ' + (LEVELS.findIndex(l => l.outfit === o.id) + 1);
+    const lines = wrapT(hint, 27).slice(0, 2);
+    lines.forEach((l, k) => ctext(l, 182 + k * 10, UI.dim));
     const bob = (t >> 4) & 1; triF(96 - bob, 102, 104 - bob, 94, 104 - bob, 110, UI.name); triF(224 + bob, 102, 216 + bob, 94, 216 + bob, 110, UI.name);
-    OUTFITS.forEach((q, k) => rectF(160 - OUTFITS.length * 5 + k * 10, 200, 6, 6, k === i ? hex('#ffdb24') : unlocked(q) ? UI.dim : hex('#49246d')));
+    const page = Math.floor(i / CLOSET_PAGE), from = page * CLOSET_PAGE, row = OUTFITS.slice(from, from + CLOSET_PAGE);
+    row.forEach((q, k) => rectF(160 - row.length * 5 + k * 10, 202, 6, 6, from + k === i ? hex('#ffdb24') : unlocked(q) ? UI.dim : hex('#49246d')));
+    if (pages > 1) ctext('PAGE ' + (page + 1) + '/' + pages + '  UP/DOWN', 214, UI.dim);
   } };
   for (;;) {
     await nextFrame();
+    if (pressed.up || pressed.down) { const page = Math.floor(i / CLOSET_PAGE), np = Math.max(0, Math.min(pages - 1, page + (pressed.down ? 1 : -1))); i = np * CLOSET_PAGE + Math.min(i % CLOSET_PAGE, OUTFITS.length - np * CLOSET_PAGE - 1); sfx('move'); }
     if (pressed.left) { i = (i + OUTFITS.length - 1) % OUTFITS.length; sfx('move'); }
     if (pressed.right) { i = (i + 1) % OUTFITS.length; sfx('move'); }
     if (pressed.a || pressed.start) { if (unlocked(OUTFITS[i])) { RUN.outfit = OUTFITS[i].id; sfx('get'); const s = fetchStore('c2x_save') || {}; s.outfit = RUN.outfit; store('c2x_save', s); break; } sfx('hurt'); }
