@@ -30,6 +30,8 @@ Lost games from a studio that never existed.
 | VISITOR: The Normalcy | https://crackytests.github.io/cursed/vn/ |
 | CHROME FORCE: Requiem of the Wardragon | https://crackytests.github.io/cursed/cf/ |
 | CHROME FORCE EXTENDED | https://crackytests.github.io/cursed/cfe/ |
+| WHEN ON EARTH IS SPOOKY GHOST? | https://crackytests.github.io/cursed/when/ |
+| WHEN ON EARTH IS SPOOKY GHOST? PC-Enhanced Edition | https://crackytests.github.io/cursed/whenx/ |
 
 **Generation 0 — home computer (HOME-8, 1983, 4 colors per scene)**
 - `orig/` — FACE: BEFORE THE STREAM (the prequel: an illustrated adventure in three acts. Two old versions of the same man build a machine to escape a future that loves its people too much to let them leave. Act I: the house that cares. Act II: two routes, and the Curse. Act III: a piece of each, and the first broadcast. Three endings; design in ORIGIN_DESIGN.md)
@@ -39,6 +41,8 @@ Lost games from a studio that never existed.
 - `linda/` — CEO LINDA
 - `ghost/` — SPOOKY GHOST: Live From Beyond
 - `tp/` — TP: Throwing In The Towel
+- `when/` — WHEN ON EARTH IS SPOOKY GHOST? (a Carmen Sandiego-style detective cart: sign in as one of CEO Linda's agents, get faxed through time by the office copier, question witnesses across 48 eras from the Big Bang to the Robot Uprising, and narrow nineteen alternate-reality Spooky Ghosts down to one so Linda will sign the warrant before Sunday 5 PM. Ranks from INTERN to SENIOR VP OF GHOSTS, random case twists and fax mishaps, a records room (evidence shelf, era passport, most wanted, service record); eight cases unlock the last one, a photo stolen from Linda's own desk, which ends in a Las Vegas lounge in 1987. The game lives in `when/wcase.js`, shared with the port below. Test: `node tools/whtest.js`. See [design](WHEN_DESIGN.md).)
+- `whenx/` — WHEN ON EARTH IS SPOOKY GHOST? PC-Enhanced Edition: the 1999 68k-X port (768x512, 16-color painted CG for every era and a mugshot for every ghost, FM soundtrack, mouse, a dossier that shows the faces still matching, typed sign-in). Same cases and story as the cart. Test: `PORT=1 node tools/whtest.js`. Art: `node tools/whgen.js` then `python tools/whpack.py`.
 
 **Generation 2 — SUPER-16 (320×224, 512 colors, FM sound)**
 - `pk/` — PEE KID³: Third Time's the Charm
