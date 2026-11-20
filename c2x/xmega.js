@@ -359,7 +359,7 @@ function robotShots() {
     if (!s.dead && BOSS && BOSS.hitbox && !BOSS.dying && !s.hits.has(BOSS) && overlap(box, BOSS.hitbox())) {
       s.hits.add(BOSS); if (s.bomb) { robotBurst(s); s.dead = 1; } else { BOSS.hit({ wpn: s.w, dmg: s.dmg, x: s.x, y: s.y }); if (!s.pierce) s.dead = 1; }
     }
-    if (s.orbit || s.w === 'fax') for (const q of SHOTS) if (q.bongable && overlap(box, q)) { q.dead = 1; FX.push({ k: 'puff', x: q.x, y: q.y, t: 12 }); }
+    for (const q of SHOTS) if (!s.dead && q.bongable && overlap(box, q)) { q.dead = 1; FX.push({ k: 'puff', x: q.x, y: q.y, t: 12 }); if (!s.orbit && s.w !== 'fax') s.dead = 1; } // shoot their shots: one for one (the shield and the beam eat them all)
   }
   LV.pb = pb.filter(s => !s.dead);
 }
@@ -439,7 +439,7 @@ XS.ink = outline(spr(10, 10, g => { g.e(5, 5, 4.5, 4.5, 1); g.e(4, 4, 1.5, 1.5, 
 XS.confetti = outline(spr(6, 6, g => { g.r(0, 0, 3, 3, 4); g.r(3, 3, 3, 3, 9); g.r(3, 0, 3, 3, 10); }), 15);
 function robotMaster(key, o) { // shared bits: arena bounds, floor, gravity, facing. Each master writes its own think()
   const x0 = ARENA.x0, floor = 12 * TS;
-  return Object.assign({ key, hp: 20, max: 20, x: x0 + 14 * TS, y: floor - 28, w: 22, h: 28, dir: -1, t: 0, flash: 0, vx: 0, vy: 0, st: 'stand', x0, floor, L: x0 + TS + 2, R: x0 + 19 * TS - 24,
+  return Object.assign({ key, hp: 14, max: 14, /* MM: 28 bars, the buster takes 2: fourteen hits. The weak weapon takes four */ x: x0 + 14 * TS, y: floor - 28, w: 22, h: 28, dir: -1, t: 0, flash: 0, vx: 0, vy: 0, st: 'stand', x0, floor, L: x0 + TS + 2, R: x0 + 19 * TS - 24,
     hitbox() { return this.dying ? none : { x: this.x + 2, y: this.y + 2, w: this.w - 4, h: this.h - 2 }; },
     hit(b) { robotHit(this, b); },
     fire(z) { if (!this.dying && frame % 10 === 0 && overlap(z, this.hitbox())) this.hit(); },
@@ -454,8 +454,8 @@ Object.assign(BOSSES, {
   // MEMO MAN: hops, and at the top of every hop sticks two notes that land and stay on the floor a while. Weak: SHRED
   memo() { return robotMaster('memo', { name: 'MEMO MAN', weak: 'shred', bye: 'NOTED.', notes: [],
     think() {
-      for (const n of this.notes) if (!n.dead && n.vy > 0 && n.y + n.h >= this.floor) { n.y = this.floor - n.h; n.vx = 0; n.vy = 0; n.ay = 0; n.t = Math.min(n.t, 170); }
-      if (this.st === 'stand') { this.fall(); this.face(); if (this.t > (this.hp > 10 ? 46 : 30)) { this.st = 'hop'; this.t = 0; this.vy = -6; this.vx = clamp((PL.x - this.x) / 60, -1.6, 1.6); this.shot = 0; } }
+      for (const n of this.notes) if (!n.dead && n.vy > 0 && n.y + n.h >= this.floor) { n.y = this.floor - n.h; n.vx = 0; n.vy = 0; n.ay = 0; n.t = Math.min(n.t, 110); }
+      if (this.st === 'stand') { this.fall(); this.face(); if (this.t > (this.hp > 7 ? 60 : 40)) { this.st = 'hop'; this.t = 0; this.vy = -6; this.vx = clamp((PL.x - this.x) / 60, -1.6, 1.6); this.shot = 0; } }
       else { if (!this.shot && this.vy > -.5) { this.shot = 1; sfx('jump'); for (const vx of [-1.4, 1.4]) { const n = noteShot(this.x + 8, this.y + 4, vx + this.dir * .4, -2); this.notes.push(n); SHOTS.push(n); } }
         if (this.fall() === 'land') { this.st = 'stand'; this.t = 0; sfx('land'); } }
       this.notes = this.notes.filter(n => !n.dead);
@@ -465,7 +465,7 @@ Object.assign(BOSSES, {
   fax() { return robotMaster('fax', { name: 'FAX MAN', weak: 'paper', bye: 'TRANSMISSION ENDED.', sends: 0,
     think() {
       this.fall();
-      if (this.st === 'stand') { this.face(); if (this.t > (this.hp > 10 ? 50 : 34)) { this.st = 'warm'; this.t = 0; this.low = Math.random() < .5; sfx('alert'); } }
+      if (this.st === 'stand') { this.face(); if (this.t > (this.hp > 7 ? 50 : 34)) { this.st = 'warm'; this.t = 0; this.low = Math.random() < .5; sfx('alert'); } }
       else if (this.st === 'warm') { if (this.t > 30) { this.st = 'send'; this.t = 0; const y = this.floor - (this.low ? 14 : 40), x = this.dir > 0 ? this.x + this.w : this.L - 4;
           SHOTS.push({ x, y, w: this.dir > 0 ? this.R + 24 - x : this.x - x, h: 8, vx: 0, vy: 0, t: 26, solid: 0, bar: 1 }); sfx('crash'); } }
       else if (this.st === 'send' && this.t > 30) { this.st = 'stand'; this.t = 0; if (++this.sends % 2 === 0) { for (let i = 0; i < 8; i++) FX.push({ k: 'spark', x: this.x + 11, y: this.y + rnd(28), vx: 0, vy: -1, t: 16 }); this.x = this.x < this.x0 + 160 ? this.R : this.L; sfx('switch'); } }
@@ -475,7 +475,7 @@ Object.assign(BOSSES, {
   // PAPER MAN: glides above the room dropping paper planes that dive at you, then lands to refold (your window). Weak: STAPLE
   paper() { return robotMaster('paper', { name: 'PAPER MAN', weak: 'staple', bye: 'RECYCLED.',
     think() {
-      if (this.st === 'stand') { this.fall(); this.face(); if (this.t > (this.hp > 10 ? 70 : 50)) { this.st = 'up'; this.t = 0; this.vy = -5.5; } }
+      if (this.st === 'stand') { this.fall(); this.face(); if (this.t > (this.hp > 7 ? 70 : 50)) { this.st = 'up'; this.t = 0; this.vy = -5.5; } }
       else if (this.st === 'up') { this.vy += .2; this.y += this.vy; if (this.vy >= 0) { this.st = 'glide'; this.t = 0; } }
       else if (this.st === 'glide') {
         this.x = clamp(this.x + this.dir * 1.2, this.L, this.R); if (this.x === this.L || this.x === this.R) this.dir = -this.dir;
@@ -486,7 +486,7 @@ Object.assign(BOSSES, {
   // STAPLE MAN: hops toward you and fires a three-staple fan at the top; sometimes slides the floor instead. Weak: MEMO (it gums him up)
   staple() { return robotMaster('staple', { name: 'STAPLE MAN', weak: 'memo', bye: 'UNSTAPLED.',
     think() {
-      if (this.st === 'stand') { this.fall(); this.face(); if (this.t > (this.hp > 10 ? 50 : 30)) { this.t = 0; this.st = Math.random() < .35 ? 'slide' : 'hop'; if (this.st === 'hop') { this.vy = -7; this.vx = clamp((PL.x - this.x) / 50, -2.4, 2.4); this.shot = 0; } else { this.svx = this.dir * 3.2; sfx('switch'); } } }
+      if (this.st === 'stand') { this.fall(); this.face(); if (this.t > (this.hp > 7 ? 50 : 30)) { this.t = 0; this.st = Math.random() < .35 ? 'slide' : 'hop'; if (this.st === 'hop') { this.vy = -7; this.vx = clamp((PL.x - this.x) / 50, -2.4, 2.4); this.shot = 0; } else { this.svx = this.dir * 3.2; sfx('switch'); } } }
       else if (this.st === 'hop') {
         if (!this.shot && this.vy > -1) { this.shot = 1; const base = Math.atan2(PL.y + 10 - this.y - 10, PL.x + 5 - this.x - 10); for (const a of [-.35, 0, .35]) SHOTS.push({ x: this.x + 7, y: this.y + 8, w: 6, h: 6, vx: Math.cos(base + a) * 2.6, vy: Math.sin(base + a) * 2.6, t: 200, bongable: 1, spr: XS.staple, P: XP.bn }); sfx('tick'); }
         if (this.fall() === 'land') { this.st = 'stand'; this.t = 0; sfx('land'); } }
@@ -506,8 +506,8 @@ Object.assign(BOSSES, {
   shred() { return robotMaster('shred', { name: 'SHRED MAN', weak: 'toner', bye: 'CONFIDENTIAL.',
     think() {
       this.fall();
-      if (this.st === 'stand') { this.face(); if (this.t > (this.hp > 10 ? 44 : 28)) { this.st = 'rev'; this.t = 0; sfx('alert'); } }
-      else if (this.st === 'rev') { if (this.t > 24) { this.st = 'run'; this.t = 0; this.svx = this.dir * (this.hp > 10 ? 3.4 : 4.2); } }
+      if (this.st === 'stand') { this.face(); if (this.t > (this.hp > 7 ? 44 : 28)) { this.st = 'rev'; this.t = 0; sfx('alert'); } }
+      else if (this.st === 'rev') { if (this.t > 24) { this.st = 'run'; this.t = 0; this.svx = this.dir * (this.hp > 7 ? 3.4 : 4.2); } }
       else if (this.st === 'run') { this.x = clamp(this.x + this.svx, this.L, this.R); if (this.t % 3 === 0) FX.push({ k: 'puff', x: this.x + 11, y: this.floor - 4, t: 10 });
         if (this.x === this.L || this.x === this.R) { this.st = 'stand'; this.t = 0; sfx('crash');
           for (let i = 0; i < 5; i++) SHOTS.push({ x: this.x + 10, y: this.y, w: 6, h: 6, vx: (this.x === this.L ? 1 : -1) * (.6 + i * .55), vy: -4 - i * .2, ay: .14, t: 240, solid: 0, spr: XS.confetti, P: XP.bn, bongable: 1 }); } }

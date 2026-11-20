@@ -133,3 +133,11 @@ So nothing is *crashing* right now: the October repairs hold. What's left is ent
 - Fixed (all carts): a successful boss stomp also cost a heart — Carl still overlaps the boss on the frames after the bounce, while rising, which `bossTouch` counted as contact. Now an 12-frame grace after a bump (`xbonus.js`).
 - Title: hold DOWN + START unlocks the bonus shelf (`XMETA.bonus`, separate from clears).
 - Bot status on the plumber body: smb3 and smw2 full clears; smb clears to 8-2; smw first castle; sml2/smw castle B/smb2 snake/smb 8-2 boss not yet beaten by the bot. Cause: the bot's plumber boss AI (stomp timing onto a 20px moving target), not the bosses — a scripted drop lands the stomp cleanly. sml4 stalls at the fish-on-ledge section (bot swim steering). **Needs a human pass on these four bosses before more bot work.**
+
+**19 Nov 2026 — MEGA CARL rework (b85ea70 + tuning).**
+- Robot body: walk 1.375 / X 1.5, no momentum, jump-release cut, grav .25. Jump 5.3 (3.2 tiles, MM1 is 2.8) because the stages are built on 3-tile walls. `c2xfeel.js` mega + mx PASS.
+- A = buster (3 on screen, bounces off hats; player shots cancel enemy shots one-for-one), C cycles owned weapons, energy per weapon (refill at stage start + bux). Bong/lighter gone from mega/mx.
+- Six masters (`robotMaster` + own think()): Memo, Fax, Paper, Staple, Toner, Shred; weakness loop memo←shred←toner←fax←paper←staple←memo; 14 HP (buster 1, weak 4) like MM's 28 bars. Fortress ends at Dr. Wilee's desk (28 HP, jump-shot reachable, dives every second pass).
+- Ladders: tile '!' (L was taken by the night-light foe). Stage select is a scene-level (`def.scene`, hooked in playLevel), route via `megaNext`.
+- Verified: each master spawns and dies to its weak weapon with real inputs in 5–10 s; Wilee dies to buster in ~26 s (invincible probe). Bot clears Memo's whole stage but loses his fight (crude boss AI); masters were slowed after it. **Needs a human run of all six + fortress.**
+- Not done: MX (only body/buster/weapons, no masters/select yet), fortress stages 3–4, refights, E-tanks.
