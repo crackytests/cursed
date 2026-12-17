@@ -180,7 +180,7 @@ function addNote(s) { if (P.notes.includes(s)) return; P.notes.unshift(s); msg('
 function learnCode(c) { P.codes[c] = 1; }
 function learnLogin(u, p) { if (!P.logins.find(l => l[0] === u && l[1] === p)) P.logins.push([u, p]); }
 // ---------- goals ----------
-function goal(id, s, sec) { if (P.goals.find(g => g.id === id)) return; P.goals.unshift({ id, s, done: 0, sec: !!sec, hub: G.hub }); msg((sec ? 'SECONDARY' : 'GOAL') + ': ' + s); sfx('goal'); }
+function goal(id, s, sec) { if (P.goals.find(g => g.id === id)) return; if (F['gd_' + id]) { P.goals.unshift({ id, s, done: 1, sec: !!sec, hub: G.hub }); return; } P.goals.unshift({ id, s, done: 0, sec: !!sec, hub: G.hub }); msg((sec ? 'SECONDARY' : 'GOAL') + ': ' + s); sfx('goal'); }
 function goalDone(id, sp) { if (F['gd_' + id]) return; F['gd_' + id] = 1; const g = P.goals.find(g => g.id === id); if (!g) { if (sp) giveSP(sp); return; } if (g.done) return; g.done = 1; msg('COMPLETED: ' + g.s); sfx('goal'); if (sp) giveSP(sp); }
 function goalFail(id) { const g = P.goals.find(g => g.id === id); if (g && !g.done) { g.done = -1; msg('FAILED: ' + g.s); } }
 const hasGoal = id => P.goals.find(g => g.id === id), goalIsDone = id => !!F['gd_' + id];
@@ -360,6 +360,8 @@ async function T(who, line, o = {}) {
 }
 const N2 = (line) => T('N', line);
 // options: strings, or { t, if: fn, req: ['denial', 1], hide: bool }
+// picking a [DENIAL] line pays out once per line, win or lose: committing to the bit is the whole skill
+function denialBonus(t) { F.denialUsed = F.denialUsed || {}; if (F.denialUsed[t]) return; F.denialUsed[t] = 1; giveSP(100, 'denial'); chatSay(pick(['HE COMMITTED', 'DENIAL WORKS', 'the bit. he stayed in the bit']), 1); }
 async function C(opts) {
   const list = opts.map((o, i) => typeof o === 'string' ? { t: o, i } : Object.assign({ i }, o)).filter(o => !o.if || o.if());
   const shown = list.map(o => { if (o.req) { const [s, l] = o.req; const ok = (SKILLS[s] ? sk(s) : augLvl(s)) >= l; return Object.assign({}, o, { t: '[' + (SKILLS[s] ? SKILLS[s].name.replace('WEAPONS: ', '') : AUGS[s].name) + '] ' + o.t, dis: !ok }); } return o; }).filter(o => !(o.dis && o.hide));
@@ -371,7 +373,7 @@ async function C(opts) {
     if (CV.hover !== undefined && MOUSE.click && !shown[CV.hover].dis) { CV.sel = CV.hover; CV.pick = 1; }
     if (CV.pick || tapAny('Enter', 'Space', 'KeyE')) { CV.pick = 0; break; }
     await nextFrame(); }
-  sfx('ok'); if (!shown[CV.sel]) CV.sel = Math.max(0, shown.findIndex(o => !o.dis)); const o = shown[CV.sel]; CV.opts = null; logConv('> ' + o.t); return o.i;
+  sfx('ok'); if (!shown[CV.sel]) CV.sel = Math.max(0, shown.findIndex(o => !o.dis)); const o = shown[CV.sel]; CV.opts = null; logConv('> ' + o.t); if (/^\[DENIAL\]/.test(o.t)) denialBonus(o.t); return o.i;
 }
 // reply options wrap onto extra lines and the box grows upward to the portrait line; past that, the list scrolls to keep the selection in view
 function convOptLayout() {

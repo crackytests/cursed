@@ -7,7 +7,7 @@ function viewersTick() { if (frame % 300 === 0) { const base = 40 + (G.hubIdx ||
 let LASTSAVE = null;
 function gotoMap(id, at, o = {}) {
   const prev = P.map; if (prev) { MAPSTATE[prev.id] = snapMap(prev); if (P.carry) { const b = P.carry; P.carry = null; b.hidden = 0; b.carried = 0; b.x = P.x; b.y = P.y; } }
-  const M = buildMap(id); restoreMap(M, MAPSTATE[id]); P.map = M; G.mapId = id;
+  const M = buildMap(id); restoreMap(M, MAPSTATE[id]); saveFixups(M); P.map = M; G.mapId = id;
   const sp = (at && (M.ents.find(e => (e.k === 'spawn' || e.k === 'exit') && e.id === at))) || M.ents.find(e => e.k === 'spawn' && e.id === 'start') || M.ents.find(e => e.k === 'spawn');
   if (sp) { P.x = (sp.px !== undefined ? sp.px : sp.x + .5); P.y = (sp.py !== undefined ? sp.py : sp.y + .5); if (sp.face !== undefined) P.aim = P.face = sp.face; if (sp.k === 'exit' && sp.out) { P.x += sp.out[0]; P.y += sp.out[1]; } }
   if (o.x !== undefined) { P.x = o.x; P.y = o.y; }
@@ -89,6 +89,18 @@ function serialize(label) {
   const seen = {}; for (const k in SEEN) seen[k] = rle(SEEN[k]);
   return { v: 1, label: label || (G.hubName || M.d.name || M.id), date: new Date().toISOString().slice(0, 16).replace('T', ' '), F, p, map: M.id, ms: MAPSTATE, seen, rel: REL, kn: KEYNAMES, hub: G.hub, hubIdx: G.hubIdx, chat: CHATLOG.slice(-40), conv: CONVLOG.slice(-150), uid: UID, lastTitle: G.lastTitle, opt: { diff: OPT.diff } };
 }
+// maps changed after saves existed: saved entity positions would put things back where they were
+function saveFixups(M) {
+  // left the detention level without opening the evidence room: the gear can't be fetched (the lift only goes up), so it is returned
+  if (F.evidence && !F.gearBack && M.id !== 'det_cells' && typeof recoverGear === 'function') { recoverGear(); setTimeout(() => infolink('YOKO', 'Carl, somebody left your things in a bag outside ops. Your card too. I didn\'t ask who.'), 1200); }
+  for (const e of M.ents) if (e.k === 'prop') {
+    if (M.id === 'fatco_hq' && e.p === 'car' && e.x === 5 && e.y === 20) e.x = 10;
+    if (M.id === 'fatco_hq' && e.p === 'computer' && e.x === 47 && e.y === 7) e.x = 48;
+    if (M.id === 'gatebox_tower' && e.p === 'tanksp' && e.x === 30 && e.y === 28) e.x = 31;
+    if (M.id === 'litterbox' && e.p === 'sofa' && e.x === 21 && e.y === 5) e.x = 18;
+  }
+  rebuildBlock(M); computeLight(M);
+}
 function deserialize(s) {
   F = s.F; for (const k in MAPSTATE) delete MAPSTATE[k]; Object.assign(MAPSTATE, s.ms); for (const k in SEEN) delete SEEN[k];
   for (const k in REL) delete REL[k]; for (const a in s.rel) REL[a] = Object.assign({}, s.rel[a]); Object.assign(KEYNAMES, s.kn || {});
@@ -97,7 +109,7 @@ function deserialize(s) {
   for (const k in s.seen) { const d = MAPS[k]; if (!d) continue; const rows = d.grid.replace(/^\n/, '').replace(/\n\s*$/, '').split('\n'); SEEN[k] = unrle(s.seen[k], Math.max(...rows.map(r => r.length)) * rows.length); }
   G.msg = []; IL.q.length = 0; IL.cur = null; UIDRAW.length = 0; G.ui = 0; G.cut = 0; G.cutBars = 0; CV.active = 0; G.camFocus = null; G.deathShown = 0;
   delete MAPSTATE[s.map + '__none'];
-  const ms = MAPSTATE[s.map]; const M = buildMap(s.map); restoreMap(M, ms); P.map = M; G.mapId = s.map; buildLUT(M.d.shadow || '#000010', M.d.mem || '#0c1630'); if (M.d.music && OPT.music) music(M.d.music); M.visDirty = 1;
+  const ms = MAPSTATE[s.map]; const M = buildMap(s.map); restoreMap(M, ms); saveFixups(M); P.map = M; G.mapId = s.map; buildLUT(M.d.shadow || '#000010', M.d.mem || '#0c1630'); if (M.d.music && OPT.music) music(M.d.music); M.visDirty = 1;
   G.hubName = M.d.title; scene = gameScene; post.fade = 0;
   if (M.d.enter) run(() => M.d.enter(M, false, true));
 }

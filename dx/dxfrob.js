@@ -40,7 +40,7 @@ function frobLabel(M, f) {
   if (e.shop) return ['SHOP', e.label || 'VENDOR'];
   if (p.vend && !e.items) return ['BUY', 'PROP COLA (P$3)'];
   if (e.text || p.read) return ['READ', e.label || (e.p === 'bookshelf' ? 'BOOKS' : 'SIGN')];
-  if (p.search || (e.items && e.items.length && !e.searched && !p.breakable)) { if (e.locked && !e.unlocked) return [held === 'pick' ? 'PICK LOCK' : 'LOCKED', e.label || e.p.toUpperCase()]; return [e.searched ? 'SEARCHED' : 'SEARCH', e.label || e.p.toUpperCase()]; }
+  if (p.search || e.search || (e.items && e.items.length && !e.searched && !p.breakable)) { if (e.locked && !e.unlocked) return [held === 'pick' ? 'PICK LOCK' : 'LOCKED', e.label || e.p.toUpperCase()]; return [e.searched ? 'SEARCHED' : 'SEARCH', e.label || e.p.toUpperCase()]; }
   if (p.push) return ['PUSH', e.p === 'mcrate' ? 'METAL CRATE' : 'CRATE'];
   return ['USE', e.label || e.p];
 }
@@ -62,7 +62,7 @@ async function frob(M, f) {
     if (e.dead || e.down) { if ((e.items && e.items.length) || e.keyOnBody) { lootBody(e); return; } pickBody(M, e); return; }
     if (e.med) { await medbotUI(e); return; } if (e.repair) { await repairUI(e); return; }
     if (e.frob) { await e.frob(M, e); return; }
-    if (hostileTo(e, P) && !(e.invuln && e.conv)) { bark(M, e, 'spot', 1); return; }   // story characters always talk, whatever the guards think
+    if (hostileTo(e, P) && !(e.invuln && e.conv) && !e.talkHostile) { bark(M, e, 'spot', 1); return; }   // story characters always talk, whatever the guards think
     if (e.shop && !e.conv) { await shopUI(e.shop, e); return; }
     if (e.conv) { await startConv(e.conv, e); return; }
     if (e.talk) { const lines = typeof e.talk === 'function' ? e.talk(M, e) : e.talk; e.talkI = ((e.talkI || 0) + 1) % [].concat(lines).length; M.fx.push({ txt: [].concat(lines)[e.talkI], x: e.x, y: e.y, t: 160, t0: 160, c: WHITE, wrap: 1 }); logConv((e.name || '') + ': ' + [].concat(lines)[e.talkI]); e.face = angTo(e, P); return; }
@@ -76,7 +76,7 @@ async function frob(M, f) {
   if (e.shop) { await shopUI(e.shop, e); return; }
   if (p.vend && !e.items) { if (P.cred < 3) { msg('Not enough credits.'); sfx('locked'); return; } P.cred -= 3; giveItem('soda'); sfx('vend'); return; }
   if (e.text || p.read) { await readText(e.text || (e.p === 'bookshelf' ? 'books' : 'nothing'), e); return; }
-  if (p.search || (e.items && e.items.length && !e.searched && !p.breakable)) {
+  if (p.search || e.search || (e.items && e.items.length && !e.searched && !p.breakable)) {
     if (e.locked && !e.unlocked) { if (held === 'pick') useTools(M, e, 'pick', () => { e.unlocked = 1; msg('Opened.'); }); else { msg('Locked.'); sfx('locked'); } return; }
     if (e.searched) { msg('Nothing else.'); return; }
     e.searched = 1; const items = e.items || rollCrate(e); let got = 0;

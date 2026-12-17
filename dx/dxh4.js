@@ -68,7 +68,53 @@ function afterDoc() {
 }
 const _airDown = (M, e, killed) => { if (e.id === 'robo_doc' && F.doc === 'fight') { F.doc = 'saved'; F.roboDown = 1; afterDoc(); } };
 HUBS.air.down = _airDown;
+function taxiTurretOff() {
+  if (F.taxiOff) return true;
+  if (P && P.map && P.map.id === 'air_field') {
+    const t = P.map.ents.find(e => e.id === 'taxiturret');
+    if (!t || t.off || t.dead) return true;
+  }
+  const ms = MAPSTATE.air_field;
+  if (ms && ms.ents) {
+    const M = buildMap('air_field'), t = M.ents.find(e => e.id === 'taxiturret');
+    if (t) {
+      if (ms.removed && ms.removed[t.uid]) return true;
+      const o = ms.ents[t.uid];
+      if (o && (o.off || o.dead)) return true;
+    }
+  }
+  return false;
+}
+HUBS.air.tick = (M) => {
+  if (frame % 60 === 0 && F.pilotAsk && !F.pilotDone && !goalIsDone('air_plane') && taxiTurretOff()) {
+    F.taxiOff = 1; F.pilotDone = 1;
+    goalDone('air_plane', 300);
+    infolink('PILOT', 'Taxiway\'s clear! We\'re rolling. Forty-one people are going to Reno because of you, mister. I\'ll tell them a short guy did it.');
+    chatSay('THE PLANE', 1); chatSay('W', 1);
+  }
+};
 CONV.tower_pilot = async (e) => {
+  if (F.pilotDone || goalIsDone('air_plane')) {
+    F.pilotDone = 1;
+    await T('PILOT', 'Taxiway\'s clear — we\'re getting those forty-one people to Reno. Thank you, mister.');
+    return;
+  }
+  if (taxiTurretOff()) {
+    if (!F.pilotAsk) {
+      await T('PILOT', 'Don\'t shoot. I\'m just a pilot. I\'ve been hiding in this tower for a week. There\'s a cargo plane on the apron fueled and full of Buffered families. The P.P.F. were going to fly them to a clinic in Reno.');
+      await T('PILOT', 'FATCO put a turret on the taxiway. If somebody turned it off—');
+      await T('CARL', 'Already took care of it. The taxiway turret\'s offline.');
+      await T('PILOT', 'Wait— you already killed the taxiway turret?! We\'re rolling! Forty-one people are going to Reno because of you, mister. I\'ll tell them a short guy did it.');
+    } else {
+      await T('CARL', 'The taxiway turret\'s offline. You\'re clear to fly.');
+      await T('PILOT', 'Taxiway\'s clear?! We\'re rolling! Forty-one people are going to Reno because of you, mister. I\'ll tell them a short guy did it.');
+    }
+    F.taxiOff = 1; F.pilotAsk = 1; F.pilotDone = 1;
+    goal('air_plane', 'Turn off the taxiway turret so the refugee plane can leave (tower terminal).', 1);
+    goalDone('air_plane', 300);
+    chatSay('THE PLANE', 1); chatSay('W', 1);
+    return;
+  }
   await T('PILOT', 'Don\'t shoot. I\'m just a pilot. I\'ve been hiding in this tower for a week. There\'s a cargo plane on the apron fueled and full of Buffered families. The P.P.F. were going to fly them to a clinic in Reno.');
   await T('PILOT', 'FATCO put a turret on the taxiway. If somebody turned it off...');
   goal('air_plane', 'Turn off the taxiway turret so the refugee plane can leave (tower terminal).', 1); F.pilotAsk = 1;
@@ -140,7 +186,7 @@ P.......u..
 .......K...
 ...........
 .....K.....`);
-  g.rect(82, 4, 15, 22, '#'); g.fill(86, 25, 7, 1, 'h'); g.put(82, 14, 'k2'); g.put(81, 15, 'y');
+  g.rect(82, 4, 15, 22, '#'); g.fill(86, 25, 7, 1, 'x'); g.put(82, 14, 'k2'); g.put(81, 15, 'y');
   // apron: parked planes, fuel depot
   g.put(20, 30, 'a'); g.put(40, 30, 'a'); g.put(60, 30, 'z');
   g.rect(78, 28, 18, 9, '=', ':'); g.fill(86, 28, 3, 1, ':'); for (const [x, y] of [[80, 30], [83, 30], [80, 33], [83, 33]]) g.put(x, y, 'T2');
@@ -148,7 +194,7 @@ P.......u..
   // lamps
   for (const [x, y] of [[12, 22], [12, 34], [30, 26], [50, 26], [70, 26], [92, 26], [36, 38], [64, 38], [52, 18], [38, 18]]) g.put(x, y, 'L');
   g.put(3, 28, 'w'); g.put(5, 24, 'r1'); g.put(6, 25, 'f'); g.put(6, 31, 'f'); g.put(3, 33, 'c');
-  g.put(12, 27, 'p'); g.put(12, 30, 'p'); g.put(52, 12, '1'); g.put(52, 36, '2'); g.put(30, 24, '3'); g.put(76, 24, '4');
+  g.put(17, 26, 'p'); g.put(17, 31, 'p'); g.put(52, 12, '1'); g.put(52, 36, '2'); g.put(30, 24, '3'); g.put(76, 24, '4');
   const grid = g.str().replace('k2', 'k').replace('r1', 'R').replace(/T2/g, 'Y');
   defMap('air_field', { name: 'PRETEND AIR', title: 'PRETEND AIR', sub: 'FREIGHT AIRFIELD - 05:10', hub: 'air', music: 'air', f: ['asphalt', 'grass', 'concrete', 'road', 'concrete'], w: ['concrete', 'brick'], amb: .16, shadow: '#04060e', mem: '#0a1430', out: 1,
     grid,
@@ -165,7 +211,7 @@ P.......u..
       i: reader('air_cube2', { p: 'cone', label: 'DATACUBE' }),
       k: door({ id: 'h3side', lock: 1, pick: 0, code: '7741', name: 'HANGAR 3 SIDE DOOR', metal: 1 }),
       y: keypad('7741', 'h3side', { label: 'HANGAR 3 KEYPAD' }),
-      h: exitTo('air_hangar', 'front', { when: () => !F.h3locked, no: 'The hangar doors are chained shut. There\'s a side door on the west wall.' }),
+      x: exitTo('air_hangar', 'front', { when: () => !F.h3locked, no: 'The hangar doors are chained shut. There\'s a side door on the west wall.' }),
       a: pr('plane'), z: pr('plane', { id: 'refugeeplane', label: 'REFUGEE CARGO PLANE' }),
       Y: pr('tank'),
     },
@@ -178,7 +224,7 @@ P.......u..
       cam(Math.PI / 2, { x: 60.5, y: 22.3, team: 'ppf' }), cam(Math.PI / 2, { x: 74.5, y: 22.3, team: 'ppf' }),
       reader('air_sign', { p: 'sign', x: 9, y: 24 }), reader('air_cube1', { p: 'cone', x: 31, y: 15, label: 'DATACUBE' }),
       comp([['dispatch', 'freight', { mail: ['air_m1'] }]], { x: 17, y: 6, c: { hackStr: .3 } }),
-      item('a_762', 1, { x: 64.5, y: 18.5 }), item('medkit', 1, { x: 74.5, y: 12.5 }), item('biocell', 1, { x: 22.5, y: 16.5 }), item('a_rocket', 1, { x: 79.5, y: 35.5 }), item('lam', 1, { x: 58.5, y: 9.5 }),
+      item('a_762', 1, { x: 64.5, y: 18.5 }), item('medkit', 1, { x: 74.5, y: 12.5 }), item('biocell', 1, { x: 22.5, y: 16.5 }), item('a_rocket', 1, { x: 79.5, y: 35.5 }), item('w_lam', 1, { x: 58.5, y: 9.5 }),
       pr('crate', { x: 60, y: 14, items: [['w_rifle', 1], ['a_762', 1]] }), pr('crate', { x: 72, y: 10, items: [['a_20mm', 1], ['multitool', 1]] }),
       trig(() => { infolink('YOKO', 'Pretend Air. Hangar three is the big one, northeast. The P.P.F. have turrets on its front. There\'s a control tower; towers usually control things.'); }, { x: 11, y: 20, w: 4, h: 18 }),
     ],
@@ -203,7 +249,7 @@ W.s..........i.W
   defMap('air_tower', { name: 'CONTROL TOWER', title: 'PRETEND AIR', sub: 'CONTROL TOWER', hub: 'air', music: 'air', f: ['tile'], w: ['metal'], amb: .3, shadow: '#04060e',
     grid: g.str(),
     key: { s: exitTo('air_field', 'tower_down'), p: npc('ppfr', { id: 'towersniper', name: 'P.P.F. SNIPER', dir: 1, look: .5, wpn: 'npcrifle', items: [['w_sniper', 1], ['a_3006', 2]] }),
-      c: seccomp([['tower', 'clearance', { mail: ['air_m1', 'air_m2'], special: [['HANGAR 3 TURRETS: OFF', () => { const M = buildMap('air_field'); (MAPSTATE.air_field || (MAPSTATE.air_field = snapMap(M))); const s = MAPSTATE.air_field; for (const id of ['h3t1', 'h3t2']) { const e = M.ents.find(e => e.id === id); if (e) (s.ents[e.uid] = s.ents[e.uid] || {}).off = 1; } F.h3turrets = 1; goalDone('air_turrets', 200); return 'Hangar 3 turrets offline.'; }, () => !F.h3turrets], ['TAXIWAY TURRET: OFF', () => { const M = buildMap('air_field'); (MAPSTATE.air_field || (MAPSTATE.air_field = snapMap(M))); const s = MAPSTATE.air_field; const e = M.ents.find(e => e.id === 'taxiturret'); if (e) (s.ents[e.uid] = s.ents[e.uid] || {}).off = 1; F.taxiOff = 1; if (F.pilotAsk) { goalDone('air_plane', 300); setTimeout(() => { infolink('PILOT', 'Taxiway\'s clear! We\'re rolling. Forty-one people are going to Reno because of you, mister. I\'ll tell them a short guy did it.'); chatSay('THE PLANE', 1); chatSay('W', 1); }, 600); } return 'Taxiway turret offline.'; }, () => !F.taxiOff]] }]], { c: { hackStr: .5, team: 'ppf' } }),
+      c: seccomp([['tower', 'clearance', { mail: ['air_m1', 'air_m2'], special: [['HANGAR 3 TURRETS: OFF', () => { const M = buildMap('air_field'); (MAPSTATE.air_field || (MAPSTATE.air_field = snapMap(M))); const s = MAPSTATE.air_field; for (const id of ['h3t1', 'h3t2']) { const e = M.ents.find(e => e.id === id); if (e) (s.ents[e.uid] = s.ents[e.uid] || {}).off = 1; } F.h3turrets = 1; goalDone('air_turrets', 200); return 'Hangar 3 turrets offline.'; }, () => !F.h3turrets], ['TAXIWAY TURRET: OFF', () => { const M = buildMap('air_field'); (MAPSTATE.air_field || (MAPSTATE.air_field = snapMap(M))); const s = MAPSTATE.air_field; const e = M.ents.find(e => e.id === 'taxiturret'); if (e) (s.ents[e.uid] = s.ents[e.uid] || {}).off = 1; F.taxiOff = 1; if (F.pilotAsk && !F.pilotDone) { F.pilotDone = 1; goalDone('air_plane', 300); setTimeout(() => { infolink('PILOT', 'Taxiway\'s clear! We\'re rolling. Forty-one people are going to Reno because of you, mister. I\'ll tell them a short guy did it.'); chatSay('THE PLANE', 1); chatSay('W', 1); }, 600); } return 'Taxiway turret offline.'; }, () => !taxiTurretOff()]] }]], { c: { hackStr: .5, team: 'ppf' } }),
       v: npc('civ', { id: 'towerpilot', name: 'CARGO PILOT', sprite: 'civ6', port: 'civ6', conv: 'tower_pilot', ai: 'static', dir: 1 }),
       z: warpPart(4), i: reader('air_bigl4', { p: 'bookshelf', label: 'PAPERBACK ON A SHELF' }) },
     ents: [spawnPt('up', 0, { x: 3, y: 8 }), light(5, .5, { x: 8, y: 6 })],

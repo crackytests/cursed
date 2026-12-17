@@ -12,6 +12,9 @@ txt('mi_cube3', 'DATACUBE', 'The service door code was 0451 and I know it was 04
 txt('mi_bigl1', 'THE BIG LITTER, Chapter 1', 'THE BIG LITTER\na novel by JB Garfield\n\nChapter One: The Can\n\nThe city had a smell like a can of tuna somebody opened in 1987 and never closed. I knew the smell. I was the one who opened it.\n\nShe walked into my office the way trouble walks into anything: sideways, wearing a hat. "Mister Garfield," she said. "I need you to find my husband."\n\n"Lady," I said, "I don\'t find husbands. I find lasagna. Sometimes the two are connected."\n\nThey were connected. That was the first mistake. The second mistake was mine, and it was lunch.\n\n(The rest of this chapter is missing. Somebody tore the pages out and, judging by the stains, ate off them.)', { onRead: () => { if (!F.bigl1) { F.bigl1 = 1; giveSP(50, 'reading'); } } });
 txt('mi_sign', 'SIGN', 'MALL ISLAND\nFATCO HEADQUARTERS: NORTH\nSTATUE OF LINDA-TY: CENTER\nGIFT SHOP: WEST\nDOCKS: SOUTH\n\nNO LOITERING. NO SMOKING. NO SPECIES WITHOUT A PERMIT.', { onRead: () => { if (!F.sign1) { F.sign1 = 1; infolink('CARL', 'No species without a permit. What does that mean? I have a permit. I have a card. Chat, I have a card.'); } } });
 txt('mi_museum', 'EXHIBIT: THE LINDA STORY', 'Before she was CEO of Fascism Inc., Linda was a girl with a dream: to build something that would last.\n\nShe built a marijuana business. She built a company. She built the AI companions you know and love. She built the Mall of the Future.\n\nShe did all of this alone.\n\n(A smaller plaque underneath, added later, says: "She did not do it alone. Somebody left. That is not the same thing." It has been half pried off.)');
+txt('mi_companions', 'EXHIBIT: ALWAYS HERE', 'GATEBOX COMPANIONS\n\nA voice that answers. A face that stays.\n\nPretend Co. presents the Gatebox companion: the next chapter in Linda\'s promise to keep you company.\n\n(The demonstration cylinder is empty. Its subscription has expired.)');
+txt('mi_mall', 'EXHIBIT: THE MALL OF THE FUTURE', 'EVERYTHING UNDER ONE ROOF\n\nShops. Food. Entertainment. Corporate headquarters.\n\nThe Mall of the Future was built to give you a reason to stay all day.\n\n(The map of the building omits every room marked STAFF ONLY.)');
+txt('mi_dedication', 'EXHIBIT: LINDA-TY', 'THE STATUE OF LINDA-TY\n\nDedicated to the founder who brought us together.\n\nMuseum and storage: pedestal level.\nTorch: authorized personnel only.\n\nPlease leave all donations in the designated box. Please do not leave wishes.');
 txt('mi_museum2', 'EXHIBIT: PROP PILLS', 'PROP PILLS: A PRETEND CO. PRODUCT\n"The Pretend Company. A Real Company."\n\nProp Pills were introduced as a lifestyle placebo for people who wanted to feel like they were doing something.\n\nThis exhibit has been closed for renovation.\n\n(Someone has written underneath, in marker: THEY WORKED. THAT IS WHY YOU CAN\'T BUY THEM.)');
 mail('mi_m1', 'm.duvall', 'docent.all', 'The statue', 'Please remind guests the torch is not an exit. We have had to explain this to two separate tour groups and one man who said he was a ghost.');
 mail('mi_m2', 'security', 'docent.all', 'Cameras', 'The lobby camera is on the security net now. If you need it off for cleaning, log in here and turn it off. The rebels do not know this. Please continue to not tell the rebels this.');
@@ -283,6 +286,7 @@ Z.....P
 .........................................`);
   g.put(21, 19, 'f'); g.put(22, 19, 'f'); g.put(43, 14, 'e'); g.put(42, 14, '.');
   g.put(10, 12, '1'); g.put(33, 12, '2'); g.put(33, 16, '3'); g.put(10, 16, '4'); g.put(20, 14, 'n'); g.put(0, 4, 'w');   // the hatch vent back out to the island
+  g.put(19, 11, '!'); g.put(25, 11, '?'); g.put(32, 11, '&');
   defMap('statue_base', { name: 'STATUE BASE', title: 'STATUE OF LINDA-TY', sub: 'BASE: MUSEUM AND STORAGE', hub: 'mall', music: 'night', f: ['marble', 'carpet', 'concrete'], w: ['stone', 'concrete'], amb: .2, shadow: '#080410',
     grid: g.str(),
     key: {
@@ -297,7 +301,7 @@ Z.....P
       y: npc('civ', { id: 'dani', name: 'P.P.F. MEDIC DANI', sprite: 'ppf2', port: 'ppf2', conv: 'dani', ai: 'static', dir: 2 }),
       d: reader('mi_cube2', { p: 'cone', label: 'DATACUBE' }),
       c: seccomp([['DOCENT', 'TORCH', { mail: ['mi_m2'], special: [['Lobby camera: OFF', () => { const c = P.map.ents.find(e => e.k === 'cam'); if (c) { c.off = 1; return 'Camera disabled.'; } }, () => P.map.ents.some(e => e.k === 'cam' && !e.off)]] }], ['l.propp', 'pharmacy', { mail: ['mi_m3'] }]], { c: { hackStr: .3, team: 'ppf' } }),
-      E: reader('mi_museum'),
+      E: reader('mi_museum'), '!': reader('mi_companions'), '?': reader('mi_mall'), '&': reader('mi_dedication'),
     },
     routes: { r1: '1,2,3,4' },
     ents: [

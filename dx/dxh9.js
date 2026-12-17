@@ -155,7 +155,7 @@ s......................................................L.....
   defMap('st_thomas', { name: 'ST. THOMAS', title: 'ST. THOMAS, NEVADA', sub: 'POP. 0  -  UNDER LAKE MEAD', hub: 'dam', music: 'below', f: ['mud', 'mud', 'concrete', 'concrete', 'mud'], w: ['rock', 'wood'], amb: .17, shadow: '#000a14', mem: '#04142a', water: 'water', deep: 'deep',
     grid: g.str(),
     key: { x: exitTo('prop_press', 'hatch', { frobbable: 1, label: 'HATCH UNDER THE SCHOOLHOUSE', verb: 'DESCEND' }), s: exitTo('dam_inside', 'caisson_up', { frobbable: 1, label: 'CAISSON (UP)', verb: 'ASCEND' }),
-      E: reader('st_sign', { p: 'sign', label: 'WEATHERED SIGN' }), k: pr('crate', { items: [['medkit', 1], ['rebreather', 1]] }), r: item('biocell', 1), m: item('a_762', 1), p: pr('desk', { label: 'SCHOOL DESK', items: [['upg', 1]] }), q: pr('crate', { items: [['lam', 1], ['a_lam', 1]] }), u: item('medkit', 1),
+      E: reader('st_sign', { p: 'sign', label: 'WEATHERED SIGN' }), k: pr('crate', { items: [['medkit', 1], ['rebreather', 1]] }), r: item('biocell', 1), m: item('a_762', 1), p: pr('desk', { label: 'SCHOOL DESK', items: [['upg', 1]] }), q: pr('crate', { items: [['w_lam', 1], ['a_lam', 1]] }), u: item('medkit', 1),
       f: npc('spider', { team: 'mj', swims: 1 }) },
     ents: [spawnPt('caisson', Math.PI, { x: 73, y: 45 }), spawnPt('hatch_up', Math.PI / 2, { x: 37, y: 27 }), light(4, .7, { x: 74, y: 44 }), light(3, .6, { x: 37, y: 27 })],
     first() { infolink('YOKO', 'That\'s a lot of water, Carl. Watch your air. The dry patches are attics and steeples; you can breathe there. The schoolhouse is the big one in the middle.'); },

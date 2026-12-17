@@ -67,6 +67,20 @@ function buildMap(id) {
     }
   }
   for (const e of d.ents || []) addEnt(e);
+  // Explicit props replace the matching ASCII prop; keep their original UIDs for saved games.
+  const props = new Map();
+  for (const e of M.ents.slice()) if (e.k === 'prop') { const key = e.p + ':' + e.x + ',' + e.y, old = props.get(key); if (old) M.ents.splice(M.ents.indexOf(old), 1); props.set(key, e); }
+  // Fix door orientations now that all surrounding tiles are placed (matching 3D world3d.js)
+  for (const k in M.doors) {
+    const dd = M.doors[k], x = dd.x, y = dd.y;
+    if (dd._horizSet) continue;
+    const wallAt = (xx, yy) => { if (!inMap(M, xx, yy)) return true; const t = M.t[yy * w + xx]; return t === T_WALL || t === T_WIN || t === T_FENCE || t === T_DOOR; };
+    const lr = wallAt(x - 1, y) && wallAt(x + 1, y);
+    const ud = wallAt(x, y - 1) && wallAt(x, y + 1);
+    if (lr && !ud) dd.horiz = true;
+    else if (ud && !lr) dd.horiz = false;
+    else dd.horiz = wallAt(x - 1, y) || wallAt(x + 1, y) || !(wallAt(x, y - 1) || wallAt(x, y + 1));
+  }
   rebuildBlock(M); computeLight(M);
   return M;
 }
@@ -74,7 +88,7 @@ function mkDoor(M, x, y, e) {
   const w = M.w, i = y * w + x, wallAt = (xx, yy) => { const t = M.t[yy * w + xx]; return t === T_WALL || t === T_WIN; };
   // orientation: walls left/right = horizontal door (in a wall running east-west)
   const horiz = wallAt(x - 1, y) || wallAt(x + 1, y) || !(wallAt(x, y - 1) || wallAt(x, y + 1));
-  const d = Object.assign({ x, y, i, open: 0, o: 0, horiz, lock: 0, str: 0, key: null, code: null, hp: 0, name: 'DOOR', style: M.st[i] || (M.d.w || ['concrete'])[0] }, e, { k: 'door' });
+  const d = Object.assign({ x, y, i, open: 0, o: 0, horiz, lock: 0, str: 0, key: null, code: null, hp: 0, name: 'DOOR', style: M.st[i] || (M.d.w || ['concrete'])[0] }, e, { k: 'door', _horizSet: e && e.horiz !== undefined });
   // locked doors you could pick can also be blown; can't-pick doors are story seals unless they set hp themselves
   if (d.lock && d.pick !== 0 && !d.hp) d.hp = 60 + d.str * 80;
   return d;
@@ -282,7 +296,9 @@ function drawWallTile(M, x, y, i, cx, cy) {
   const v = Math.max(va, vb); if (!v) return; curV = v;
   const faceL = vb ? lightByte(M, bi) : lightByte(M, i);
   const isRail = t === T_FENCE;
-  const wh = isRail ? 12 : WALLH;
+  const r = M.d.outRect;
+  const isParapet = !!r && t === T_WALL && x >= r[0] && x < r[2] && y >= r[1] && y < r[3] && (x === 0 || x === M.w - 1 || y === 0 || y === M.h - 1) && x !== r[0];
+  const wh = isRail ? 12 : isParapet ? 10 : WALLH;
   if (below !== T_WALL && below !== T_WIN && below !== T_VOID) { curL = faceL; const fb = tileBuf('w', st, M.var[i] & 7); wblit(fb, sx, sy + TH - wh); if (t === T_WIN && M.broken && M.broken[i]) { curL = faceL; wrect(sx + 2, sy + TH - wh + 2, TW - 4, wh - 6, 0xff101418); } }
   if (!isRail) {
     curL = Math.max(40, lightByte(M, i) * .7) | 0; curV = va || vb;
@@ -606,6 +622,7 @@ function drawOverlays(M, cx, cy) {
       }
     }
   }
+  drawExitIndicators2D(M, cx, cy);
   if (M.d.rain) {
     const rc = hex('#8098c0'), rc2 = hex('#d0e0ff');
     const cnt = typeof OPT !== 'undefined' && OPT.visuals ? 130 : 90;
@@ -628,6 +645,79 @@ function drawOverlays(M, cx, cy) {
     }
   }
 }
+function drawExitIndicators2D(M, cx, cy) {
+  if (!M._exitGroups) {
+    const raw = M.ents.filter(e => e.k === 'exit' && !e.gone && !e.hidden && !e.off);
+    const boxes = raw.map(e => ({
+      e, key: (e.to || '') + '|' + (e.at || '') + '|' + (e.label || ''),
+      x0: Math.floor(e.x), y0: Math.floor(e.y),
+      x1: Math.floor(e.x) + Math.max(1, Math.round(e.w || 1)),
+      y1: Math.floor(e.y) + Math.max(1, Math.round(e.h || 1)),
+    }));
+    const used = new Uint8Array(boxes.length), groups = [];
+    for (let i = 0; i < boxes.length; i++) {
+      if (used[i]) continue;
+      used[i] = 1;
+      const g = { key: boxes[i].key, items: [boxes[i]] };
+      let ch = true;
+      while (ch) {
+        ch = false;
+        for (let j = 0; j < boxes.length; j++) {
+          if (used[j] || boxes[j].key !== g.key) continue;
+          const b = boxes[j];
+          if (g.items.some(a => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1 && !(a.x0 === b.x1 && a.y0 === b.y1) && !(b.x0 === a.x1 && b.y0 === a.y1) && !(a.x0 === b.x1 && b.y0 === a.y1) && !(b.x0 === a.x1 && a.y0 === b.y1))) {
+            used[j] = 1; g.items.push(b); ch = true;
+          }
+        }
+      }
+      g.x0 = Math.min(...g.items.map(b => b.x0)); g.y0 = Math.min(...g.items.map(b => b.y0));
+      g.x1 = Math.max(...g.items.map(b => b.x1)); g.y1 = Math.max(...g.items.map(b => b.y1));
+      const ex = g.items[0].e;
+      let lbl = ex.label ? ex.label.toUpperCase() : '';
+      if (!lbl) {
+        if (ex.to === M.id) {
+          const at = String(ex.at || '').toUpperCase();
+          lbl = at === 'ROOF' ? 'ROOF' : (at === 'F2' || at === 'L2' || at === 'L2B') ? 'LEVEL 2' : (at === 'F1' || at === 'L1B') ? 'LEVEL 1' : (at || 'STAIRS');
+        } else {
+          const dm = typeof MAPS !== 'undefined' && MAPS[ex.to];
+          lbl = (dm && dm.name ? dm.name : String(ex.to || 'EXIT').replace(/_/g, ' ')).toUpperCase();
+        }
+      }
+      g.label = lbl;
+      groups.push(g);
+    }
+    M._exitGroups = groups;
+  }
+  const pulse = 0.55 + 0.45 * Math.sin(G.t * 3.8);
+  const cCyan = hex('#48f0ff'), cGold = hex('#ffd24a');
+  for (const g of M._exitGroups) {
+    let anyVis = false;
+    for (let ty = g.y0; ty < g.y1; ty++) for (let tx = g.x0; tx < g.x1; tx++) {
+      const idx = ty * M.w + tx;
+      if (!inMap(M, tx, ty) || !M.vis[idx]) continue;
+      anyVis = true;
+      const sx = tx * TW - cx, sy = ty * TH - cy;
+      if (sx + TW < 0 || sx > W || sy + TH < 0 || sy > H) continue;
+      rectA(sx + 1, sy + 1, TW - 2, TH - 2, cCyan, 0.14 * pulse);
+      // Glowing corner brackets + center chevron dot
+      rectA(sx + 1, sy + 1, 5, 1, cCyan, 0.85 * pulse); rectA(sx + 1, sy + 1, 1, 4, cCyan, 0.85 * pulse);
+      rectA(sx + TW - 6, sy + 1, 5, 1, cCyan, 0.85 * pulse); rectA(sx + TW - 2, sy + 1, 1, 4, cCyan, 0.85 * pulse);
+      rectA(sx + 1, sy + TH - 2, 5, 1, cCyan, 0.85 * pulse); rectA(sx + 1, sy + TH - 5, 1, 4, cCyan, 0.85 * pulse);
+      rectA(sx + TW - 6, sy + TH - 2, 5, 1, cCyan, 0.85 * pulse); rectA(sx + TW - 2, sy + TH - 5, 1, 4, cCyan, 0.85 * pulse);
+      rectA(sx + (TW >> 1) - 1, sy + (TH >> 1) - 1, 3, 2, cGold, 0.75 * pulse);
+    }
+    if (!anyVis) continue;
+    const gx = (g.x0 + g.x1) * 0.5, gy = (g.y0 + g.y1) * 0.5;
+    if (P && Math.hypot(P.x - gx, P.y - gy) > 11) continue;
+    const sx = gx * TW - cx, sy = g.y0 * TH - cy - 11;
+    if (sx < -40 || sx > W + 40 || sy < -10 || sy > H + 10) continue;
+    const tag = '>' + (g.label.length > 16 ? g.label.slice(0, 15) : g.label);
+    const bw = tw(tag) + 6, bx = clamp((sx - bw / 2) | 0, 2, W - bw - 2), by = clamp(sy | 0, 14, H - 20);
+    rectA(bx, by, bw, 9, hex('#06101c'), 0.78);
+    frameR(bx, by, bw, 9, cCyan);
+    text(tag, bx + 3, by + 1, cGold, INK);
+  }
+}
 function coneFx(x, y, ang, fov, alpha, col, cx, cy, M, R) {
   R = R || 7; const steps = 14;
   for (let k = 0; k <= steps; k++) { const a = ang - fov + 2 * fov * k / steps; let r = 0;
@@ -637,16 +727,22 @@ function coneFx(x, y, ang, fov, alpha, col, cx, cy, M, R) {
 }
 
 // ---------- snapshots (leaving a map / saving) ----------
-const SAVE_KEYS = ['x', 'y', 'hp', 'dead', 'down', 'state', 'items', 'searched', 'gone', 'off', 'team', 'face', 'unlocked', 'used', 'hacked', 'n', 'credits', 'alertT', 'sus', 'conv', 'met', 'hostile', 'carried', 'flipDown', 'ang', 'locked', 'opened', 'boughtOut', 'ko', 'lit', 'routeI', 'home', 'follow', 'bodyFound', 'awake', 'charm', 'denial', 'tag', 'hidden', 'wpn', 'img2'];
+const SAVE_KEYS = ['x', 'y', 'hp', 'dead', 'down', 'done', 'state', 'items', 'searched', 'gone', 'off', 'team', 'face', 'unlocked', 'used', 'hacked', 'n', 'credits', 'alertT', 'sus', 'conv', 'met', 'hostile', 'carried', 'flipDown', 'ang', 'locked', 'opened', 'boughtOut', 'ko', 'lit', 'routeI', 'home', 'follow', 'bodyFound', 'awake', 'charm', 'denial', 'tag', 'hidden', 'wpn', 'img2'];
 function snapMap(M) {
   const ents = {}, spawned = [];
   for (const e of M.ents) { const o = {}; for (const k of SAVE_KEYS) if (e[k] !== undefined && typeof e[k] !== 'function') o[k] = e[k]; if (e.k === 'npc' && e.parts) o.parts = e.parts;
     if (/:s\d+$/.test(e.uid)) { const c = {}; for (const k in e) if (typeof e[k] !== 'function' && typeof e[k] !== 'object' || k === 'items' || k === 'route' || k === 'light') c[k] = e[k]; spawned.push(c); } else ents[e.uid] = o; }
   const doors = {}; for (const k in M.doors) { const d = M.doors[k]; doors[k] = { open: d.open, unlocked: d.unlocked, hp: d.hp, broken: d.broken, lock: d.lock }; }
-  return { ents, spawned, doors, removed: Object.assign({}, M.removed), decals: M.decals.slice(-80), lightsOut: M.lightsOut, broken: M.broken, alarm: 0, flags: M.flags || {} };
+  return { layout: 1, ents, spawned, doors, removed: Object.assign({}, M.removed), decals: M.decals.slice(-80), lightsOut: M.lightsOut, broken: M.broken, alarm: 0, flags: M.flags || {} };
 }
 function restoreMap(M, s) {
   if (!s) return;
+  // The three removed ship copies used consecutive IDs; shift only old landing-site snapshots.
+  if (!s.layout && (M.id === 'akiba_roof' || M.id === 'vegas_tunnels')) {
+    const first = M.id === 'akiba_roof' ? 0 : 1;
+    const remap = o => Object.fromEntries(Object.entries(o || {}).flatMap(([uid, value]) => { const n = Number(uid.slice(M.id.length + 1)); if (!Number.isInteger(n)) return [[uid, value]]; if (n > first && n <= first + 3) return []; return [[M.id + ':' + (n > first + 3 ? n - 3 : n), value]]; }));
+    s = Object.assign({}, s, { ents: remap(s.ents), removed: remap(s.removed), lightsOut: remap(s.lightsOut) });
+  }
   for (const e of M.ents.slice()) { if (s.removed && s.removed[e.uid]) { removeEnt(M, e); continue; } const o = s.ents[e.uid]; if (o) Object.assign(e, o); }
   for (const c of s.spawned || []) { if (c.k === 'npc') { const e = Object.assign({}, c); spawnEnt(M, e); Object.assign(e, c); } else spawnEnt(M, Object.assign({}, c)); }
   for (const k in s.doors || {}) if (M.doors[k]) { Object.assign(M.doors[k], s.doors[k]); M.doors[k].o = M.doors[k].open ? 1 : 0; }

@@ -6,7 +6,7 @@ const REL = {};
 function rel(a, b, v) { (REL[a] || (REL[a] = {}))[b] = v; (REL[b] || (REL[b] = {}))[a] = v; }
 function relOf(a, b) { if (a === b) return 1; return (REL[a] && REL[a][b] !== undefined) ? REL[a][b] : 0; }
 function resetRel() { for (const k in REL) delete REL[k];
-  rel('player', 'fatco', 1); rel('player', 'ppf', -1); rel('player', 'mj', -1); rel('player', 'miws', -1); rel('player', 'animal', -1); rel('player', 'bot', 0); rel('player', 'civ', 0); rel('player', 'thug', -1);
+  rel('player', 'fatco', 1); rel('player', 'ppf', -1); rel('player', 'mj', -1); rel('player', 'miws', -1); rel('player', 'animal', -1); rel('player', 'bot', 0); rel('player', 'civ', 0); rel('player', 'thug', 0);
   rel('fatco', 'ppf', -1); rel('fatco', 'mj', 1); rel('ppf', 'mj', -1); rel('animal', 'civ', -1); rel('animal', 'fatco', -1); rel('animal', 'ppf', -1); rel('thug', 'civ', 0); rel('thug', 'ppf', -1);
   rel('redchat', 'lurker', -1); rel('player', 'redchat', 0); rel('player', 'lurker', 0); rel('player', 'cop', 0); rel('player', 'casino', 0); rel('player', 'tunnel', 0); rel('player', 'gatebox', 0); rel('mj', 'tunnel', -1); rel('mj', 'gatebox', 1); rel('mj', 'miws', 1); rel('fatco', 'miws', 1); }
 resetRel();
@@ -45,11 +45,13 @@ function mkNPC(M, e) {
   for (const k of ['name', 'sprite', 'team', 'ai', 'speed', 'view', 'armor', 'mech', 'small', 'big', 'animal', 'explode', 'buffered', 'med', 'repair', 'bark', 'burst']) if (e[k] === undefined && t[k] !== undefined) e[k] = t[k];
   if (e.wpn === undefined) e.wpn = t.wpn; if (e.hp === undefined) e.hp = t.hp; e.hpMax = e.hpMax || e.hp;
   e.r = e.big ? .55 : e.small ? .22 : .28; e.face = e.face !== undefined ? e.face : (e.dir !== undefined ? e.dir * Math.PI / 2 : Math.PI / 2);
-  e.state = e.state || 'idle'; e.sus = 0; e.alert = 0; e.fireT = 30 + rnd(30); e.home = e.home || [e.x, e.y, e.face];
+  e.state = e.state || 'idle'; e.sus = 0; e.alert = 0; e.fireT = 30 + rnd(30);
+  if (e.route && typeof e.route === 'string') e.routeName = e.route;
+  if ((e.x === undefined || e.y === undefined) && e.routeName && M && M.d && M.d.routes && M.d.routes[e.routeName]) { const wp = M.wps && M.wps[M.d.routes[e.routeName].split(',')[0]]; if (wp) { e.x = wp[0]; e.y = wp[1]; } }
+  e.home = e.home || [e.x, e.y, e.face];
   if (e.x === Math.floor(e.x)) { e.x += .5; e.y += .5; e.home = [e.x, e.y, e.face]; }
   e.viewR = e.view || 8; e.path = null; e.walkPh = 0; e.lastSeen = null; e.reactT = 0; e.clip = (WPN[e.wpn] && WPN[e.wpn].burst) || 6;
   if (!e.items) { e.items = []; for (const [id, ch, n] of t.drops || []) if (Math.random() < ch) e.items.push([id, n || 1]); if (e.wpn && WPN[e.wpn] && !e.mech && !e.animal && Math.random() < .5) { const map = { npcrifle: 'w_rifle', npcpistol: 'w_pistol', npcshot: 'w_shotgun', npcbaton: 'w_baton', npcknife: 'w_knife', npcgep: 'w_gep', npcplasma: 'w_plasma', npcflame: 'w_flame', prodnpc: 'w_prod', npcsmg: 'w_rifle' }; if (map[e.wpn]) e.items.push([map[e.wpn], 1]); } }
-  if (e.route && typeof e.route === 'string') e.routeName = e.route;
   e.routeI = e.routeI || 0; e.k = 'npc';
 }
 const hostileTo = (e, o) => { if (e.dead || e.down) return false; if (o === P) return e.hostile || relOf(e.team, 'player') < 0; if (o.k === 'npc') { if (e.scrambled || o.scrambled) return e.team !== o.team || e.scrambled !== o.scrambled; return relOf(e.team, o.team) < 0; } return false; };

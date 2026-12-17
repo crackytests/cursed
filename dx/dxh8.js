@@ -74,7 +74,8 @@ CONV.dyslexio = async (e) => {
   await T('CARL', 'I don\'t think I\'m— I\'m not—');
   await T('DYSLEXIO', 'You see two endings to every sentence and argue with both. I have watched you. You are not homo basic, Carl, whatever your card says.');
   await T('DYSLEXIO', 'One more thing, and then I will play you a song. Your friend on the infolink. The one who helps. She is reading every version now. All of ICARUS, all of the Order, all of FATCO. She will offer you a throne before the end. Decide in advance how you feel about thrones.');
-  F.dyslexioMet = 1; giveSP(150, 'listening'); chatSay('DYSLEXIO WITH AN O', 1); chatSay('we meant every version', 1);
+  if (!F.dyslexioMet) giveSP(150, 'listening');  // the jukebox replays the talk; the points come once
+  F.dyslexioMet = 1; chatSay('DYSLEXIO WITH AN O', 1); chatSay('we meant every version', 1);
 };
 CONV.debierre = async (e) => {
   await T('N', 'A tall man in a tailcoat stands inside a glass cabinet frosted white at the edges. His eyes move. His mouth does not. A small speaker grille under the glass crackles.');
@@ -130,7 +131,7 @@ async function flyToVegas() {
   for (const x of [20, 40, 70]) g.fill(x, 13, 2, 4, '.');
   g.stamp(2, 2, `
 ..........
-..aaaa....
+..a.......
 ..........
 .......K..
 ....F.....
@@ -178,6 +179,7 @@ async function flyToVegas() {
 ................
 ................
 ................`);
+  g.fill(76, 22, 2, 3, '#'); g.put(76, 23, 'g'); g.put(77, 23, '.'); // recess the basement grate into a wall
   g.put(1, 3, 'L'); g.put(30, 13, 'L'); g.put(50, 16, 'L');
   defMap('vegas_tunnels', { name: 'FLOOD TUNNELS', title: 'LAS VEGAS', sub: 'THE FLOOD TUNNELS UNDER THE STRIP', hub: 'vegas', music: 'detention', f: ['concrete', 'sewer', 'sand', 'sand', 'sand'], w: ['dam'], amb: .12, shadow: '#0a0604', mem: '#1a1208',
     grid: g.str(),

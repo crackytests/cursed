@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CARL DENTON: DEUS EX NEVADA — 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=DotGothic16&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="dx3d.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" tabindex="0" aria-label="Carl Denton: Deus Ex Nevada 3D. WASD to move, mouse to look, click to fire, E to use, C to crouch, Tab for inventory."></canvas>
+  <canvas id="hud"></canvas>
+  <div id="fade"></div>
+  <div id="eye"><div class="bar"></div><div class="hub"></div><div class="title"></div><div class="sub"></div></div>
+  <div id="conv-overlay" hidden></div>
+  <section id="win" hidden></section>
+</div>
+
+<script src="../dx/fm.js"></script>
+<script src="dx3d_shim.js"></script>
+<script src="../dx/dxaudio.js"></script>
+<script src="music3d.js"></script>
+<script src="../dx/dxart.js"></script>
+<script src="world3d.js"></script>
+<script src="../dx/dxitems.js"></script>
+<script src="../dx/dxaugs.js"></script>
+<script src="actor3d.js"></script>
+<script src="../dx/dxai.js"></script>
+<script src="frob3d.js"></script>
+<script src="../dx/dximg.js"></script>
+<script src="ui3d.js"></script>
+<script src="../dx/dxcast.js"></script>
+<script src="../dx/dxstory.js"></script>
+<script src="../dx/dxh1.js"></script>
+<script src="../dx/dxh2.js"></script>
+<script src="../dx/dxh3.js"></script>
+<script src="../dx/dxh3b.js"></script>
+<script src="../dx/dxh4.js"></script>
+<script src="../dx/dxh5.js"></script>
+<script src="../dx/dxh6.js"></script>
+<script src="../dx/dxh7.js"></script>
+<script src="../dx/dxh8.js"></script>
+<script src="../dx/dxh9.js"></script>
+<script src="../dx/dxh10.js"></script>
+<script src="dx3d_post.js"></script>
+<script src="vegas3d.js"></script>
+<script src="spr/weapons.js"></script>
+<script src="weapons3d.js"></script>
+<script type="importmap">{"imports":{"three":"../fo2/bake/three.module.min.js"}}</script>
+<script type="module" src="render3d.js"></script>
+</body>
+</html>

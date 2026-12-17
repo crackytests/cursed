@@ -156,7 +156,7 @@ s.s.s.s.s.s.s...
       f: exitTo('fatco_hq', 'detlift', { when: () => F.gearBack || true }),
     },
     ents: [
-      reader('det_cube1', { p: 'cone', x: 12, y: 9, label: 'DATACUBE' }), comp([['white', 'never', { mail: ['det_m1', 'det_m2'] }]], { x: 41, y: 4, c: { hackStr: .8 } }),
+      reader('det_cube1', { p: 'cone', x: 12, y: 9, label: 'DATACUBE' }), comp([['white', 'never', { mail: ['det_m1', 'det_m2'] }]], { x: 43, y: 4, c: { hackStr: .8 } }),
       npc('mj', { x: 30, y: 23, route: 'r1' }), npc('mj', { x: 50, y: 23, route: 'r2' }), npc('secbot', { x: 20, y: 23, team: 'mj', route: 'r3' }),
       cam(Math.PI / 2, { x: 11.5, y: 21.3, team: 'mj' }), cam(0, { x: 1.5, y: 23.5, team: 'mj', sweep: .5 }), cam(Math.PI, { x: 70.5, y: 23.5, team: 'mj', sweep: .5 }),
       turret({ x: 57, y: 29, ang: Math.PI / 2, team: 'mj' }), turret({ x: 64, y: 29, ang: Math.PI / 2, team: 'mj' }),
@@ -176,7 +176,7 @@ s.s.s.s.s.s.s...
     exitTo('det_cells', 'cell', { x: 56, y: 35, cond: () => false }),
     npc('fatco', { x: 30, y: 24, cond: () => hqv() === 3, route: 'h1' }), npc('fatco', { x: 10, y: 17, cond: () => hqv() === 3, route: 'h2' }), npc('fatco', { x: 45, y: 17, cond: () => hqv() === 3, route: 'h3' }),
     npc('fatcoagent', { x: 27, y: 9, cond: () => hqv() === 3, dir: 1 }), npc('fatco', { x: 4, y: 26, cond: () => hqv() === 3, dir: 0 }), npc('fatco', { x: 8, y: 33, cond: () => hqv() === 3, dir: 3 }), npc('secbot', { x: 20, y: 17, cond: () => hqv() === 3, team: 'fatco', route: 'h2' }),
-    npc('civ', { id: 'human_boss', name: 'HU-MAN', sprite: 'humanunit', port: 'HUMAN', x: 30, y: 31, dir: 1, ai: 'static', team: 'fatco', hp: 400, hpMax: 400, armor: .35, wpn: 'npcrifle', wpn2: 'npcgep', cond: () => hqv() === 3 && !F.humanBossDone, conv: 'human_boss' }),
+    npc('civ', { id: 'human_boss', name: 'HU-MAN', sprite: 'humanunit', port: 'HUMAN', x: 30, y: 31, dir: 1, ai: 'static', team: 'fatco', hp: 400, hpMax: 400, armor: .35, wpn: 'npcrifle', wpn2: 'npcgep', cond: () => hqv() === 3 && !F.humanBossDone, conv: 'human_boss', talkHostile: 1 }),
     pr('ass', { id: 'ass_impound', x: 5, y: 31, label: 'THE A.S.S. (IMPOUNDED)', cond: () => hqv() === 3, frob: () => run(flyToTokyo) }),
   );
   hq.routes = Object.assign(hq.routes || {}, { h1: '1,2', h2: '3,4', h3: '5,6' });
@@ -226,7 +226,7 @@ CONV.human_boss = async (e) => {
 };
 function fightHuman(e) { e.ai = 'guard'; e.team = 'fatco'; e.hostile = 1; e.state = 'combat'; e.target = P; e.invuln = 0; e.onDie = () => { F.humanBossDone = 'killed'; }; e.onDown = () => { F.humanBossDone = 'ko'; }; }
 async function flyToTokyo() {
-  if (!F.humanBossDone && find('human_boss') && !find('human_boss').dead) { msg('HU-MAN is between you and your ship.'); return; }
+  if (!F.humanBossDone && find('human_boss') && !find('human_boss').dead && !find('human_boss').down) { msg('HU-MAN is between you and your ship.'); return; }
   goalDone('det_out', 300); goalDone('hq3_ass', 300);
   await startConv(async () => {
     await T('N', 'The A.S.S. sits in the motor pool behind a strip of yellow tape that says EVIDENCE. Somebody has put a boot clamp on one of its landing struts. Carl pulls the clamp off with his hands. It was never designed for a ship.');

@@ -151,7 +151,7 @@ function startBelow() { G.hub = 'below'; G.hubIdx = 10; goalDone('dam_below'); g
       a: pr('ass', { label: 'THE A.S.S.', frob: async () => { if (warpCount() >= 7 && F.metKid) { let r; await startConv(async () => { await T('CARL', 'Seven parts. All seven. I could just... go. Up.'); r = await C(['(Leave. Go above. Leave all of it.) (THIS ENDS THE GAME: ABOVE)', 'Not yet.']); }, null); if (r === 0) await ending('above'); } else if (warpCount() >= 7) msg('All seven parts. The ship hums. But you haven\'t seen the bottom yet.'); else msg('A.S.S. warp assembly: ' + warpCount() + '/7. Grounded.'); } }),
       h: exitTo('below_facility', 'lift', { when: () => F.siloOpen, no: 'The silo lift is locked down. "POWER OVERRIDE REQUIRED: NORTH BUNKER."' }),
       c: comp([['ops', 'below', { mail: ['bn_m1'] }]], { c: { hackStr: .7 } }), s: Object.assign(seccomp([['silo', 'transit', { special: [['SILO LIFT: POWER ON', () => { F.siloOpen = 1; goalDone('bn_down', 300); return 'Silo lift powered.'; }, () => !F.siloOpen]] }]], { c: { hackStr: .7, team: 'mj' } }), { label: 'SILO POWER OVERRIDE' }),
-      r: reader('bn_silocube', { p: 'cone', label: 'DATACUBE' }), q: npc('mj', { dir: 1, look: .8 }), i: item('lam', 2), e: npc('mjelite', { dir: 1, look: .7 }), y: item('biocell', 2),
+      r: reader('bn_silocube', { p: 'cone', label: 'DATACUBE' }), q: npc('mj', { dir: 1, look: .8 }), i: item('w_lam', 2), e: npc('mjelite', { dir: 1, look: .7 }), y: item('biocell', 2),
       p: npc('milbot', { team: 'mj', route: 'r1' }), w: npc('mj', { route: 'r2' }), d: npc('miws', { team: 'miws', wander: 8 }),
     },
     routes: { r1: '1,2,3,4', r2: '4,3,2,1' },
@@ -171,6 +171,7 @@ function startBelow() { G.hub = 'below'; G.hubIdx = 10; goalDone('dam_below'); g
   room(2, 11, 9, 8, [6, 18]); room(12, 11, 8, 8, [16, 18], ','); room(38, 11, 14, 8, [44, 18]); room(54, 11, 14, 8, [60, 18]);
   room(2, 26, 14, 9, [9, 26]); room(18, 26, 14, 9, [25, 26]); room(38, 26, 14, 9, [44, 26]); room(54, 26, 14, 9, [60, 26]);
   room(2, 36, 30, 9, [16, 36]); room(38, 36, 30, 9, [52, 36]);
+  g.put(16, 36, '$'); g.put(52, 36, '$'); // these rooms are entered from the side spine
   for (let y = 10; y < 20; y++) { g.put(9, y, '.'); g.put(25, y, '.'); g.put(44, y, '.'); g.put(60, y, '.'); }
   g.put(6, 19, '.'); g.put(16, 19, '.');   // the white rooms' doors open onto the corridor
   for (const x of [9, 25, 44, 60]) { g.put(x, 24, '.'); g.put(x, 25, '.'); }
@@ -301,7 +302,7 @@ M.M.M.......
       item('medkit', 2, { x: 65.5, y: 32.5 }), item('biocell', 1, { x: 4.5, y: 31.5 }), item('a_rocket', 2, { x: 24.5, y: 33.5 }),
       trig(() => { infolink('YOKO', 'Carl. The room on the left. The small one with the cot. You don\'t have to go in.'); }, { x: 2, y: 19, w: 18, h: 4 }),
       light(6, .5, { x: 16, y: 21 }), light(6, .5, { x: 34, y: 21 }), light(6, .5, { x: 52, y: 21 }), light(4, .6, { x: 6, y: 14 }), light(4, .5, { x: 16, y: 14 })],
-    enter(M, first) { M.wps['1'] = [10.5, 21.5]; M.wps['2'] = [60.5, 21.5]; if (first) { setTimeout(() => startConv('linda_screen', null), 900); } },
+    enter(M, first) { M.wps['1'] = [10.5, 21.5]; M.wps['2'] = [60.5, 21.5]; if (first) { setTimeout(() => { if (P && P.map && P.map.id === 'below_facility') startConv('linda_screen', null); }, 900); } },
   });
 }
 // ---------- MAP: the core ----------
@@ -327,7 +328,7 @@ M.M.M.......
 ................
 ..I..........I..
 ................
-.......h........
+.......y........
 ................
 ................
 ..I..........I..
@@ -381,16 +382,16 @@ R.R.R.R.R.R.R...
     key: {
       p: pr('pipe'), d: exitTo('below_facility', 'down_up', { frobbable: 1, label: 'LIFT (UP)', verb: 'RIDE' }), t: pr('tank'),
       k: pr('peekidpod', { id: 'pod', label: 'GENERATOR POD', frob: async () => { if (!F.metKid) { await startConv('peekid', null); return; } let r; await startConv(async () => { await T('PEEKID', 'Mister? Can I go now?'); chatPoll('let him go?', ['LET HIM GO', 'NOT YET']); r = await C(['Yeah. Yeah, buddy. Go. Go to the bathroom. (THIS ENDS THE GAME: DARK AGE)', 'Hold on. Just a little longer. I\'m sorry.']); }, null); if (r === 0) await ending('dark'); } }),
-      h: pr('tank', { id: 'helios', label: 'UPLINK COLUMN (YOKO)', light: [8, 1.1, '#fff080'], frob: async () => { if (!F.metHelios) { await startConv('helios', null); return; } let r; await startConv(async () => { await T('HELIOS', 'Carl. Whenever you\'re ready. Or never. That\'s allowed too.'); r = await C(['Okay. Okay. Let\'s hold it together. (THIS ENDS THE GAME: HELIOS)', 'Not yet, Yoko.']); }, null); if (r === 0) await ending('helios'); } }),
+      y: pr('tank', { id: 'helios', label: 'UPLINK COLUMN (YOKO)', light: [8, 1.1, '#fff080'], frob: async () => { if (!F.metHelios) { await startConv('helios', null); return; } let r; await startConv(async () => { await T('HELIOS', 'Carl. Whenever you\'re ready. Or never. That\'s allowed too.'); r = await C(['Okay. Okay. Let\'s hold it together. (THIS ENDS THE GAME: HELIOS)', 'Not yet, Yoko.']); }, null); if (r === 0) await ending('helios'); } }),
       c: reader('bn_board', { p: 'console', label: 'ICARUS MONITOR' }),
       o: pr('console', { id: 'boardlink', label: 'THE BOARD\'S LINK (MALLJESTIC 12)', frob: async () => { if (!F.metGhostUplink) { await startConv('ghost_uplink', null); return; } let r; await startConv(async () => { await T('GHOST', 'The big finish, little man. Pull the lever. The audience is waiting.'); r = await C(['(Cut the board\'s link. Give the chair to the Order.) (THIS ENDS THE GAME: BACKSTAGE)', 'Not yet.']); }, null); if (r === 0) await ending('backstage'); } }),
       r: reader('bn_board', { p: 'computer', label: 'SEAT REGISTRY' }), g: npc('mjelite', { dir: 1, look: .8 }),
-      b: npc('bioroid', { team: 'mj', ai: 'guard', dir: 1 }), m: npc('milbot', { team: 'mj', ai: 'guard', dir: 1 }), u: item('medkit', 2), q: item('biocell', 2), M: pr('mcrate', { items: [['a_rocket', 2], ['a_plasma', 1]] }), K: pr('crate', { items: [['medkit', 1], ['lam', 1]] }),
+      b: npc('bioroid', { team: 'mj', ai: 'guard', dir: 1 }), m: npc('milbot', { team: 'mj', ai: 'guard', dir: 1 }), u: item('medkit', 2), q: item('biocell', 2), M: pr('mcrate', { items: [['a_rocket', 2], ['a_plasma', 1]] }), K: pr('crate', { items: [['medkit', 1], ['w_lam', 1]] }),
       x: npc('civ', { id: 'linda_body', name: 'CEO LINDA (BIOROID)', sprite: 'linda', port: 'LINDA', ai: 'static', team: 'mj', dir: 3, hp: 600, hpMax: 600, armor: .3, wpn: 'lindabeam', wpn2: 'npcplasma', invuln: 1, conv: 'linda_final' }),
     },
     ents: [spawnPt('down', Math.PI / 2, { x: 32, y: 4 }), turret({ x: 28, y: 14, ang: Math.PI / 2, team: 'mj' }), turret({ x: 36, y: 14, ang: Math.PI / 2, team: 'mj' }),
       light(7, .9, { x: 32, y: 21 }), light(6, .9, { x: 10, y: 8 }), light(6, .6, { x: 52, y: 8 }), light(5, .5, { x: 10, y: 36 }), light(5, .5, { x: 54, y: 36 })],
-    enter(M, first) { if (first) { infolink('TAKAHASHI', 'The kid. The pod in the middle. That\'s the off switch, Carl.'); infolink('GHOST', 'East room, little man. The board\'s link. The big finish.'); infolink('YOKO', 'West room. I\'m... I\'ll be in the light. You\'ll see.'); goal('bn_choose', 'Decide: free the boy in the generator pod (center), join Yoko in the uplink (west), or cut the board\'s link for the Order (east). Or leave, if your ship can.'); setTimeout(() => startConv('linda_final', find('linda_body')), 1400); } },
+    enter(M, first) { if (first) { infolink('TAKAHASHI', 'The kid. The pod in the middle. That\'s the off switch, Carl.'); infolink('GHOST', 'East room, little man. The board\'s link. The big finish.'); infolink('YOKO', 'West room. I\'m... I\'ll be in the light. You\'ll see.'); goal('bn_choose', 'Decide: free the boy in the generator pod (center), join Yoko in the uplink (west), or cut the board\'s link for the Order (east). Or leave, if your ship can.'); setTimeout(() => { if (P && P.map && P.map.id === 'below_core') startConv('linda_final', find('linda_body')); }, 1400); } },
   });
 }
 CONV.linda_final = async (e) => {

@@ -81,6 +81,8 @@ CONV.silent = async (e) => {
   else if (c === 2) { await T('SILENT', '>> ...'); await T('SILENT', '>> if he comes. without his chat.'); await T('SILENT', '>> he won\'t.'); F.peaceSilent = 1; if (invFind('w_bong') && F.peaceIdea) { await T('CARL', 'What if I bring the bong, and him, and nobody streams it?'); await T('SILENT', '>> ...'); await T('SILENT', '>> nobody has ever asked that.'); await T('SILENT', '>> yes.'); F.peace = 1; goalDone('ak_bongq', 600); goalDone('ak_way', 300); giveSP(400, 'diplomacy'); learnCode('8008'); F.gbBadge = 1; await T('N', 'Later that night, under the canal bridge, Big Red and the Silent One sit on either side of the Dragon\'s Bong in the rain and do not say anything for forty minutes. Nobody streams it. It is the most watched thing that never aired.'); chatSay('...', 1); chatSay('peace', 1); chatSay('they didnt stream it', 1); for (const t of ['redchat', 'lurker']) rel(t, 'lurker' === t ? 'redchat' : 'lurker', 0); rel('redchat', 'lurker', 0); } }
 };
 CONV.idol = async (e) => {
+  if (F.idolCalm) { await T('IDOL', 'It\'s quiet. I didn\'t know it could be this quiet up here. Thank you, cutie.'); return; }
+  if (e.hostile || e.state === 'combat') { await idolPlead(e); return; }
   await T('IDOL', 'Oh! A fan! You came all the way up here. Nobody comes all the way up here. That\'s what the express elevator is for.');
   await T('CARL', 'You\'re... you look like Linda. CEO Linda.');
   await T('IDOL', 'I am Linda! One of us. The one that smiles. The board needed somebody to sell companionship, and companionship is mostly smiling, and smiling is mostly not stopping.');
@@ -90,8 +92,24 @@ CONV.idol = async (e) => {
   if (c === 2) { await T('IDOL', 'Aww. That\'s the sweetest lie anyone\'s told me in years. No.'); }
   await T('IDOL', 'You want the bong, cutie. Everybody wants the bong. Security! We have a fan who wants to touch the merchandise.');
   for (const n of P.map.ents) if (n.k === 'npc' && n.team === 'gatebox') { n.hostile = 1; n.state = 'combat'; n.target = P; }
-  e.ai = 'guard'; e.team = 'gatebox'; e.hostile = 1; e.state = 'combat'; e.target = P; e.wpn = 'lindabeam'; e.invuln = 0;
+  e.ai = 'guard'; e.team = 'gatebox'; e.hostile = 1; e.state = 'combat'; e.target = P; e.wpn = 'lindabeam'; e.invuln = 0; e.talkHostile = 1;
 };
+// she can be talked down once her security is gone; before that she is mid-number
+async function idolPlead(e) {
+  if (P.map.ents.some(n => n !== e && n.k === 'npc' && n.team === 'gatebox' && !n.dead && !n.down)) { await T('IDOL', 'Not now, cutie! I\'m in the middle of a number!'); return; }
+  await T('IDOL', '...Security? Security. Where is... everyone. Where did everyone go.');
+  await T('IDOL', 'The song doesn\'t stop. It can\'t stop. If it stops I\'m just a woman in a very pink room.');
+  const c = await C(['It\'s just us now. Put the beam down.', '[DENIAL] I\'m a normal fan and this is a normal encore. Normal human applause. Take a bow.', 'Then I\'ll end the song.']);
+  const ok = c === 1 || (c === 0 && F.idolTalk);
+  if (c === 0 && !F.idolTalk) { await T('IDOL', 'You don\'t know what it\'s like. You didn\'t even ask. ...No. No, I can\'t.'); return; }
+  if (!ok) return;
+  if (c === 1) { await T('IDOL', '...A bow. Nobody\'s asked me for a bow in years. Everybody asks for an encore.'); }
+  else await T('IDOL', 'You asked. Earlier. You\'re the only one who asked.');
+  await T('IDOL', 'Okay. Okay. I\'m going to stop. I\'m... stopping. Look at that. I did it.');
+  e.hostile = 0; e.team = 'civ'; e.ai = 'static'; e.wpn = null; e.target = null; e.state = 'idle'; F.idolCalm = 1;
+  if (!F.bongTaken || !invFind('w_bong') && !F.bongTo) { if (giveItem('w_bong')) { F.bongTaken = 1; await T('IDOL', 'Take the bong. It was never mine. It was in a case so people would look at the case.'); } else await T('IDOL', 'Take the bong, it\'s in the case. ...You\'re carrying a lot, cutie.'); }
+  giveSP(400, 'kindness'); chatSay('SHE STOPPED', 1); chatSay('carl talked down an idol', 1); goalDone('ak_bongq', 0);
+}
 CONV.maid = async (e) => { await T('MAID', pick(['Welcome home, master! ...Sorry. Welcome home, sir? Welcome home, um. Welcome home!', 'Our special today is an omelet with your face drawn on it. I can draw your face. I can try.'])); await shopUI({ name: 'PRETEND MAID CAFE', items: [['soda', 4], ['candy', 4], ['chips', 5], ['medkit', 60, 3], ['biocell', 50, 3]] }, e); };
 CONV.recept = async (e) => {
   await T('RECEPT', 'WELCOME TO GATEBOX. SHE NEVER LEAVES. MAY I SEE YOUR EMPLOYEE BADGE?');
@@ -109,7 +127,7 @@ function startAkiba() { G.hub = 'akiba'; G.hubIdx = 7; F.akiba = 1; gotoMap('aki
   const g = mk(30, 18, '"');
   g.rect(2, 2, 26, 14, '=', ':'); g.stamp(3, 3, `
 ........................
-...aaaa.................
+...a....................
 .......................F
 ...........L............
 ........................
@@ -176,7 +194,7 @@ A.A.A.A.A..........A.A.A..
   for (const [x, y] of [[33, 45], [46, 45], [62, 45], [26, 30]]) g.put(x, y, 'u');
   g.put(30, 17, 'p'); g.put(26, 16, 's'); g.put(31, 45, 'E2');
   // waypoints
-  g.put(4, 24, '1'); g.put(28, 24, '2'); g.put(66, 24, '3'); g.put(92, 24, '4'); g.put(30, 52, '5'); g.put(60, 57, '6');
+  g.put(4, 24, '1'); g.put(28, 24, '2'); g.put(66, 24, '3'); g.put(92, 24, '4'); g.put(30, 57, '5'); g.put(60, 57, '6');
   const grid = g.str().replace(/k2/g, 'K').replace('R2', 'q').replace('E2', 'x');
   defMap('akiba_streets', { name: 'AKIHABARA', title: 'AKIHABARA', sub: 'CHUO-DORI - RAIN', hub: 'akiba', music: 'akiba', f: ['road', 'neon', 'dock', 'road', 'neon'], w: ['neon', 'brick', 'glass'], amb: .16, shadow: '#0a0420', mem: '#160a30', out: 1, rain: 1,
     grid,
@@ -313,7 +331,7 @@ P.........u....................P.
   defMap('idol_apt', { name: 'PINK TOWER PENTHOUSE', title: 'AKIHABARA', sub: 'PINK TOWER - PENTHOUSE', hub: 'akiba', music: 'lounge', f: ['carpet', 'marble'], w: ['neon', 'glass'], amb: .34, shadow: '#1a0614',
     grid: g.str(),
     key: { l: exitTo('akiba_streets', 'idol_out', { frobbable: 1, label: 'ELEVATOR (DOWN)', verb: 'RIDE' }), g: npc('gatebox', { dir: 1, look: .7, team: 'gatebox' }), s: npc('civ', { id: 'idol', name: 'IDOL LINDA', sprite: 'idol', port: 'IDOL', conv: 'idol', ai: 'static', team: 'gatebox', dir: 1, hp: 220, hpMax: 220, armor: .2, onDie: () => { F.idolDead = 1; }, onDown: () => { F.idolDown = 1; } }),
-      J: pr('sofa'), v: pr('tank', { label: 'DISPLAY CASE', frob: () => { if (F.bongTaken) { msg('Empty. Just the photo of her holding it.'); return; } F.bongTaken = 1; giveItem('w_bong'); msg('THE DRAGON\'S BONG. It hums.'); chatSay('THE DRAGON\'S BONG', 1); chatSay('sword or bong. both. BOTH.', 1); readText('ak_bong'); } }),
+      J: pr('sofa'), v: pr('tank', { label: 'DISPLAY CASE', frob: () => { if (F.bongTaken && (F.bongTo || invFind('w_bong'))) { msg('Empty. Just the photo of her holding it.'); return; } if (!giveItem('w_bong')) return; F.bongTaken = 1; msg('THE DRAGON\'S BONG. It hums.'); chatSay('THE DRAGON\'S BONG', 1); chatSay('sword or bong. both. BOTH.', 1); readText('ak_bong'); } }),
       b: npc('gatebox', { dir: 2, look: .9, team: 'gatebox' }), c: comp([['l-idol', 'smile', { mail: ['ak_m2'] }]], { c: { hackStr: .7 } }), i: pr('locker', { items: [['upg', 1], ['credits', 200]], locked: 1, str: .7, label: 'IDOL\'S SAFE' }), u: item('pills', 2) },
     ents: [spawnPt('lift', -Math.PI / 2, { x: 15, y: 17 }), light(6, .6, { x: 17, y: 5 }), light(6, .6, { x: 17, y: 14 })],
   });
@@ -380,6 +398,7 @@ t.t.t.t.t.t.t.t.t.t.t........###k######....n.........
 ...D.D......c.......D.D.......................R.R.R..
 ...h........h.......h................................
 t.t.t.t.t.t.t.t.t.t.t...................P............`);
+  g.put(30, 28, '.'); g.put(31, 28, 'v'); // leave the security gate approach clear
   defMap('gatebox_tower', { name: 'GATEBOX TOWER', title: 'GATEBOX TOWER', sub: 'SHE NEVER LEAVES', hub: 'akiba', music: 'fatco', f: ['marble', 'bluecarpet', 'lab'], w: ['white', 'glass', 'lab'], amb: .5, shadow: '#140818', mem: '#1a1030',
     grid: g.str(),
     key: {

@@ -7,15 +7,25 @@ HUBS.lot = {
   tick(M) { if (frame % 60 === 0) checkLotGoals(); },
 };
 function lotGoalsDone() { return goalIsDone('lot_station') && goalIsDone('lot_motel') && (goalIsDone('lot_tx') || F.tx === 'running'); }
+// Gary died in the sewers (rats, or Carl): works on saves made before this was tracked
+function garyDead() { const ss = MAPSTATE.lot_sewers; return !!(ss && Object.values(ss.ents).some(o => o.conv === 'gary' && o.dead)) || !!(P.map.id === 'lot_sewers' && P.map.ents.some(e => e.conv === 'gary' && e.dead)); }
 function checkLotGoals() {
   if (!P || !P.map || F.night) return; const M = P.map;
-  if (M.id === 'lot_station' && !goalIsDone('lot_station') && !M.ents.some(e => e.k === 'npc' && e.team === 'ppf' && !e.dead && !e.down && !e.gone)) { goalDone('lot_station', 500); F.station = F.station || 'cleared'; infolink('YOKO', 'Station\'s clear. The hostages are walking out. Nice work, Carl.'); }
+  if (M.id === 'lot_streets' && !F.rico) { const th = M.ents.filter(e => e.k === 'npc' && e.team === 'thug'); if (th.length && th.every(e => e.dead || e.down || e.gone)) { F.rico = 'beaten'; goalDone('lot_joey', 100); infolink('YOKO', 'The thugs at the cart corral are down. The kid is safe. ...You could have just paid them. But no. Fine.'); } }
+  if (M.id === 'lot_station' && !goalIsDone('lot_station') && !M.ents.some(e => e.k === 'npc' && (e.team === 'ppf' || e.team === 'ppfp') && !e.dead && !e.down && !e.gone)) { goalDone('lot_station', 500); F.station = F.station || 'cleared'; infolink('YOKO', 'Station\'s clear. The hostages are walking out. Nice work, Carl.'); }
   if (M.id === 'lot_motel' && !goalIsDone('lot_motel') && !M.ents.some(e => e.k === 'npc' && e.team === 'ppf' && !e.dead && !e.down && !e.gone)) { goalDone('lot_motel', 500); F.motel = F.hostageDead ? 'bloody' : 'clean'; infolink('PILOTX', F.hostageDead ? 'The motel\'s clear. Not everyone walked out.' : 'Motel\'s clear. Everyone walked out. That\'s rarer than it should be.'); for (const e of M.ents) if (e.hostage && !e.dead) { e.state = 'idle'; e.talk = ['Thank you. Thank you.', 'Are they gone?', 'They weren\'t... they weren\'t cruel. They just needed the motel.']; } }
   if (lotGoalsDone() && !F.lotDone) { F.lotDone = 1; setTimeout(async () => { await infolink('FACE', 'Agent Denton. Excellent. A new lead: P.P.F. founder "Doc Proper" is hiding at Pretend Air, the freight airfield northeast of the Lot. Robo Mall Cop will meet you there.'); goal('air_doc', 'Go to Pretend Air (road northeast of the Lot) and find Doc Proper.'); await infolink('YOKO', 'The airfield road is open. East edge of the Lot, past the motel.'); }, 600); }
 }
 
 // ---------- texts ----------
 txt('lot_218', 'PARKING SIGN', 'SPACE 218\nRESERVED: COMPACT\n\n(Underneath, in very small marker: "CARL IS 218" and then, in different marker, "THAT\'S NOT HIS AGE" and then, in Carl\'s handwriting, "STOP WRITING ON MY SIGN.")');
+txt('lot_west_sign', 'LOT DIRECTORY: MONORAIL', 'THE LOT - WEST WALKWAY\n\nMONORAIL STATION: SOUTHWEST\nCLINIC TENTS: NORTH\nFATCO MOTOR POOL: NORTHWEST\n\nKEEP THE WALKWAY CLEAR.\n(Parking spaces converted to homes are still charged the hourly rate.)');
+txt('lot_east_sign', 'LOT DIRECTORY: GARAGE', 'THE LOT - EAST WALKWAY\n\nPARKING GARAGE: SOUTH\nTHE LITTER BOX: NORTH\nLOT MOTEL: NORTHEAST\nPRETEND AIR ROAD: EAST\n\nROOFTOP PARKING AT YOUR OWN RISK.');
+txt('lot_station_map', 'STATION DIRECTORY', 'MALL OF THE FUTURE MONORAIL\nTHE LOT STATION\n\nCONCOURSE: NORTH\nPLATFORMS: SOUTH\nMAINTENANCE: STAFF ONLY\n\nKeep your ticket until the end of your journey. Your journey may take longer than advertised.');
+txt('lot_platform_sign', 'PLATFORM SAFETY', 'STAND BEHIND THE PLATFORM EDGE\n\nDo not enter the track bed.\nDo not hold the doors.\nDo not board a train that has not stopped.\n\n(Underneath, in marker: TWO PILLS EVERY SIX HOURS.)');
+txt('lot_station_notice', 'SERVICE NOTICE', 'THE LOT STATION\n\nFor service information, ask the station attendant.\n\n(The printed hours have been crossed out. Underneath: NO ATTENDANT ON DUTY. PLEASE REMAIN PATIENT.)');
+txt('lot_motel_rules', 'MOTEL HOUSE RULES', 'THE LOT MOTEL\nWE HAVE ROOMS\n\nCHECKOUT: 11 AM\nNo cooking on the carpet.\nNo parking in the drained pool.\nLost keys: ask Lou at the front desk.\n\nThe weekly rate is due every week. This has apparently needed explaining.');
+txt('lot_motel_exit', 'MOTEL FIRE NOTICE', 'LOT MOTEL - UPPER FLOOR\n\nSTAIRS: WEST END OF THE CORRIDOR\n\nKeep the hallway clear.\nIn an emergency, leave belongings behind.\n\n(Someone has added: THAT INCLUDES THE TELEVISION, PETE.)');
 txt('lot_news2', 'THE MIDNIGHT PRETEND', 'LOT POPULATION DOUBLES\n\nThe Mall of the Future\'s parking lot, now home to an estimated 9,000 Buffered and their families, has been designated a "Temporary Lifestyle Zone" by Fascism Inc. Residents may remain as long as they continue not to enter the mall.\n\nGATEBOX: "COMPANIONSHIP IS CARE"\n\nGatebox, makers of the popular AI companion in a cylinder, announced free trial subscriptions for Buffered households. "Your loved one may not be able to finish a sentence," said a spokesperson. "But she can."');
 txt('lot_graffiti', 'GRAFFITI', 'Spray-painted across a wrecked van:\n\nTWO PILLS EVERY SIX HOURS\nTHEY KNOW IT WORKS\nASK THE STATUE\n\nAnd, smaller, in a different color:\n\nTHE PARCEL IS STILL IN TRANSIT');
 txt('lot_ppfcube1', 'DATACUBE', 'Roof terminal: SPARKY / ANTENNA. Don\'t change it, Sparky, I swear to god.\n\nIf FATCO comes, kill the transmitter yourself before they get it. We can rebuild a transmitter. We can\'t rebuild you.', { login: ['sparky', 'antenna'], note: 'Garage roof terminal: SPARKY / ANTENNA' });
@@ -64,7 +74,7 @@ CONV.jb = async (e) => {
     await T('JB', 'I\'m a detective who happens to be a cat, the way you\'re an agent who happens to be short.');
     await T('CARL', 'I\'m not— okay. Okay. That\'s fair. That\'s actually fair.');
   }
-  const c = await C(['What do you sell?', 'Heard anything about the P.P.F.?', { t: 'Got any cases?', if: () => !F.jbCase }, { t: 'About your case: I found Gary.', if: () => F.jbCase === 1 && F.garyFound }, { t: 'What do you know about Pilot X?', if: () => F.pxLot }, 'See you, JB.']);
+  const c = await C(['What do you sell?', 'Heard anything about the P.P.F.?', { t: 'Got any cases?', if: () => !F.jbCase && !F.garyFound && !garyDead() }, { t: 'About your case. Gary didn\'t make it.', if: () => garyDead() && !F.garyFound && F.jbCase !== 2 }, { t: F.jbCase === 1 ? 'About your case: I found Gary.' : 'There was a Buffered man in the sewers. Gary?', if: () => F.garyFound && F.jbCase !== 2 }, { t: 'What do you know about Pilot X?', if: () => F.pxLot }, 'See you, JB.']);
   if (c === 0) { await shopUI({ name: 'THE LITTER BOX (BACK ROOM)', items: [['lockpick', 25, 6], ['multitool', 35, 5], ['medkit', 40, 4], ['biocell', 35, 4], ['a_10mm', 15], ['a_762', 25], ['a_tdart', 35, 3], ['w_spistol', 350, 1], ['w_crowbar', 40, 1], ['w_gasnade', 120, 2], ['w_empnade', 150, 1], ['joint', 10, 10], ['liquor', 6, 10], ['mod_sil', 280, 1]] }, e); }
   else if (c === 1) {
     await T('JB', 'The P.P.F. in the station are Kay\'s crew. Kay\'s smart. She\'s got the front covered and she thinks the back\'s covered by rats. There\'s a maintenance hatch in the sewer under this bar. Code\'s on a datacube somewhere in her crew. Or ask the rats.');
@@ -73,18 +83,20 @@ CONV.jb = async (e) => {
     addNote('JB: the station has a back door from the sewers under the Litter Box (keypad). The motel crew are jumpy: go in quiet. Sparky on the garage roof isn\'t a fighter.');
   }
   else if (c === 2) { await T('JB', 'There\'s always a case. A woman came in Tuesday. Her husband Gary walked out of the clinic tent a week ago. Buffered. Can\'t finish a sentence. Can still walk. They walk, kid. They walk until something stops them.'); await T('JB', 'Last anybody saw, he was heading for a manhole. Find Gary. She pays in lasagna. I pay in information.'); F.jbCase = 1; goal('lot_gary', 'Find Gary, the Buffered man who wandered into the sewers.', 1); }
-  else if (c === 3) { await T('JB', 'You found him.'); await T('CARL', 'He was down there with the rats. He was trying to say something about a lasagna. I walked him back to the clinic.'); await T('JB', '...The dame\'s gonna cry. Here. Information, as promised.'); await T('JB', 'Pretend Air. The freight field northeast. There\'s a crashed blimp in hangar three. Somebody\'s living in it who used to run a pharmacy. That\'s free. This is the part that costs: whoever sent you, kid, also sent someone else.'); F.jbCase = 2; goalDone('lot_gary', 300); giveItem('mod_acc'); F.jbTip = 1; }
-  else if (c === 4) { await T('JB', 'Red glasses. Comes in, orders a water, tips like a man who knows the end of the movie. Sat in that booth for an hour last night with Kay from the P.P.F.'); await T('CARL', 'With— with the P.P.F.? Like, interrogating her?'); await T('JB', 'Kid, I\'m a detective. I know what an interrogation looks like. That was a meeting.'); F.jbPX = 1; }
+  else if (c === 3) { await T('JB', 'Where?'); await T('CARL', "The sewers. I was too late. Or I was the reason. It's a long story and I don't like the middle."); await T('JB', "...I'll tell the dame myself. That's the job nobody pays for."); await T('JB', "You get nothing for this, kid, and neither do I. But the next part's free: Pretend Air, the freight field northeast. A crashed blimp in hangar three. Whoever sent you also sent someone else."); F.jbCase = 2; goalDone('lot_gary', 50); F.jbTip = 1; }
+  else if (c === 4) { if (F.jbCase !== 1) await T('JB', 'Bathrobe? Empty casserole dish? That\'s Gary. His wife came in Tuesday. I was about to send you.'); await T('JB', 'You found him.'); await T('CARL', 'He was down there with the rats. He was trying to say something about a lasagna. I walked him back to the clinic.'); await T('JB', '...The dame\'s gonna cry. Here. Information, as promised.'); await T('JB', 'Pretend Air. The freight field northeast. There\'s a crashed blimp in hangar three. Somebody\'s living in it who used to run a pharmacy. That\'s free. This is the part that costs: whoever sent you, kid, also sent someone else.'); F.jbCase = 2; goalDone('lot_gary', 300); giveItem('mod_acc'); F.jbTip = 1; }
+  else if (c === 5) { await T('JB', 'Red glasses. Comes in, orders a water, tips like a man who knows the end of the movie. Sat in that booth for an hour last night with Kay from the P.P.F.'); await T('CARL', 'With— with the P.P.F.? Like, interrogating her?'); await T('JB', 'Kid, I\'m a detective. I know what an interrogation looks like. That was a meeting.'); F.jbPX = 1; }
 };
 CONV.florence = async (e) => {
   if (!e.met) { await T('FLO', 'Hi. Sorry. I\'m Florence. I\'m not a nurse. I was a dental hygienist. Now I\'m the clinic.'); await T('FLO', 'I have aspirin, a playlist, and forty-one people who can\'t finish a sentence.'); }
   const n = invCount('pills');
-  const c = await C([{ t: 'I have Prop Pills. Take them. (give ' + Math.min(n, 3) + ')', if: () => n > 0 && !F.floPills }, 'What do you need?', 'Is there anything I can do?', 'Bye.']);
-  if (c === 0) { const it = invFind('pills'); const k = Math.min(3, it.n || 1); removeItem(it, k); F.floPills = k; await T('FLO', '...Oh my god. Oh my god. Where did you— no. Don\'t tell me. Two every six hours. Mrs. Okafor first. She\'s been holding the same word for a month.'); await T('N', 'A minute later, from somewhere in the tents, an old woman finishes a word. It\'s "Sunday."'); giveSP(300, 'kindness'); chatSay('SUNDAY', 1); chatSay('im not crying', 1); chatSay('carl...', 1); F.clinicHelped = 1; }
+  const c = await C([{ t: F.floPills ? 'I found more Prop Pills. (give ' + n + ')' : 'I have Prop Pills. Take them. (give ' + n + ')', if: () => n > 0 }, 'What do you need?', 'Is there anything I can do?', 'Bye.']);
+  if (c === 0 && F.floPills) { const k = n; removeItem(invFind('pills'), k); F.floPills += k; await T('FLO', 'More? ...Okay. Okay. Mr. Aldana, then the twins. Two every six hours. Thank you. Thank you.'); giveSP(60 * k, 'kindness'); }
+  else if (c === 0) { const k = n; removeItem(invFind('pills'), k); F.floPills = k; await T('FLO', '...Oh my god. Oh my god. Where did you— no. Don\'t tell me. Two every six hours. Mrs. Okafor first. She\'s been holding the same word for a month.'); await T('N', 'A minute later, from somewhere in the tents, an old woman finishes a word. It\'s "Sunday."'); giveSP(300, 'kindness'); chatSay('SUNDAY', 1); chatSay('im not crying', 1); chatSay('carl...', 1); F.clinicHelped = 1; }
   else if (c === 1) { await T('FLO', 'Prop Pills. Pretend Co. recalled them, the P.P.F. steals them, FATCO arrests anyone who has them. I\'d take them from anybody. I\'d take them from you.'); }
   else if (c === 2) { await T('FLO', 'Gary wandered off. Mrs. Garcia\'s husband. JB at the Litter Box is "on the case." If you find him, walk him home. They follow you if you talk to them slow.'); }
 };
-CONV.joey = async (e) => { await T('JOEY', F.rico === 'gone' ? 'Thanks, mister. They took my grandpa\'s pills before. Now they can\'t.' : 'Mister. They want my grandpa\'s pills. Please.'); };
+CONV.joey = async (e) => { await T('JOEY', F.rico ? 'Thanks, mister. They took my grandpa\'s pills before. Now they can\'t.' : 'Mister. They want my grandpa\'s pills. Please.'); };
 CONV.rico = async (e) => {
   await T('RICO', 'Keep walking, little man. This is business.');
   const c = await C(['Leave the kid alone.', { t: 'I\'m a FATCO agent. A grown human man with a card and a gun and a very bad night.', req: ['denial', 1] }, 'Here. 50 credits. Go away.', 'Walk away.']);
@@ -142,9 +154,9 @@ CONV.cop_lot = async () => { await T('FATCO', pick(['The Lot\'s a Temporary Life
   g.put(36, 40, 'o'); g.put(90, 33, 'j');
   for (const [x, y] of [[16, 9], [24, 9], [34, 12], [18, 30], [38, 26], [46, 22], [52, 30], [16, 38], [30, 47], [34, 51], [44, 44], [50, 52], [38, 54], [68, 34], [78, 36]]) g.put(x, y, 'c');
   for (const [x, y] of [[20, 12], [37, 18], [56, 36], [41, 36], [29, 44], [47, 49], [54, 57]]) g.put(x, y, 'F');
-  for (const [x, y] of [[33, 9], [12, 30], [55, 12], [70, 12], [45, 38], [27, 52], [57, 44]]) g.put(x, y, 'U');
+  for (const [x, y] of [[33, 9], [12, 30], [55, 12], [70, 12], [45, 38], [27, 52], [55, 44]]) g.put(x, y, 'U');
   g.fill(13, 25, 2, 9, 'b'); g.fill(36, 29, 6, 2, 'b'); g.fill(56, 18, 2, 4, 'b'); g.fill(88, 25, 4, 6, 'b'); g.fill(30, 56, 8, 2, 'b');
-  g.put(44, 31, 'k'); g.put(57, 32, 'q'); g.put(26, 38, 'E'); g.put(66, 36, 'E');
+  g.put(44, 31, 'k'); g.put(57, 32, 'q'); g.put(26, 38, '?'); g.put(66, 36, '!');
   // airfield road (east edge)
   g.put(96, 28, 'r');
   // waypoints for the P.P.F. patrols near the station and garage
@@ -155,7 +167,8 @@ CONV.cop_lot = async () => { await T('FATCO', pick(['The Lot\'s a Temporary Life
     key: {
       h: exitTo('fatco_hq', 'motorpool', { when: () => !F.signalSent, no: 'FATCO has locked the motor pool. They are not expecting you back. Not as a guest.' }), n: pr('neonlamp', { off: 0 }),
       t: pr('tent'), a: pr('ass', { id: 'ass', label: 'THE A.S.S. (YOUR SHIP)', frob: () => gotoMap('ass_inside', 'door') }), e: npc('civ', { ai: 'static', name: 'NEIGHBOR', sprite: 'civ5', talk: ['Hey Carl.', 'Nice coat. You get a job?', 'You were gone two nights. Somebody tried to sell your hubcaps. I said "that ship doesn\'t have hubcaps." He said "it does now."'] }),
-      E: reader('lot_218', { p: 'sign' }),
+      E: reader('lot_218', { p: 'sign', label: 'SPACE 218' }),
+      '?': reader('lot_west_sign', { label: 'MONORAIL DIRECTORY' }), '!': reader('lot_east_sign', { label: 'GARAGE DIRECTORY' }),
       m: exitTo('lot_motel', 'front'), B: exitTo('litterbox', 'front'), g: exitTo('lot_garage', 'ramp'), s: exitTo('lot_station', 'front'),
       o: [pr('manhole'), exitTo('lot_sewers', 'manhole1', { frobbable: 1, label: 'MANHOLE (SEWERS)', verb: 'CLIMB DOWN' })], j: [pr('manhole'), exitTo('lot_sewers', 'manhole2', { frobbable: 1, label: 'MANHOLE (SEWERS)', verb: 'CLIMB DOWN' })],
       c: pr('wreck'), k: pr('kiosk', { id: 'hotdogcart' }), q: npc('civ', { id: 'busker', name: 'BUSKER', sprite: 'civ6', conv: 'busker', ai: 'static', dir: 1 }),
@@ -174,7 +187,7 @@ CONV.cop_lot = async () => { await T('FATCO', pick(['The Lot\'s a Temporary Life
       npc('civ', { x: 50, y: 34, wander: 4, sprite: 'civ2', talk: ['Is that a costume?', 'Are you one of the FATCO guys? You\'re short for one.', 'Somebody said there\'s an alien in space 218. I said "that\'s Carl, he\'s fine."'] }),
       npc('civ', { x: 46, y: 30, ai: 'static', sprite: 'civ5', name: 'HOT DOG MAN', port: 'civ5', conv: 'hotdog', dir: 1 }),
       npc('civ', { id: 'joey', name: 'JOEY', sprite: 'civ1', port: 'civ1', conv: 'joey', ai: 'static', x: 47, y: 12, dir: 1 }),
-      npc('thug', { id: 'rico', name: 'RICO', port: 'thug', conv: 'rico', ai: 'guard', x: 46, y: 10, dir: 1, team: 'thug', cond: () => F.rico !== 'gone' }), npc('thug', { x: 49, y: 11, ai: 'guard', dir: 2, cond: () => F.rico !== 'gone' }), npc('thugg', { x: 45, y: 14, ai: 'guard', dir: 0, cond: () => F.rico !== 'gone' }),
+      npc('thug', { id: 'rico', name: 'RICO', port: 'thug', conv: 'rico', ai: 'guard', x: 46, y: 10, dir: 1, team: 'thug', cond: () => !F.rico }), npc('thug', { x: 49, y: 11, ai: 'guard', dir: 2, cond: () => !F.rico }), npc('thugg', { x: 45, y: 14, ai: 'guard', dir: 0, cond: () => !F.rico }),
       npc('ppf', { route: 'r1', cond: () => !F.station }), npc('ppfr', { x: 13, y: 39, dir: 3, look: .6, cond: () => !F.station }), npc('ppf', { x: 16, y: 39, dir: 3, look: .6, cond: () => !F.station }),
       npc('ppfr', { route: 'r2', cond: () => !F.tx }), npc('ppf', { route: 'r3', cond: () => !F.tx }), npc('ppf', { x: 59, y: 47, dir: 2, look: .5, cond: () => !F.tx }),
       reader('lot_news2', { p: 'trash', x: 40, y: 32, label: 'NEWSPAPER' }), reader('lot_graffiti', { p: 'sign', x: 52, y: 26, label: 'GRAFFITI' }),
