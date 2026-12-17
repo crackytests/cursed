@@ -27,6 +27,8 @@ Lost games from a studio that never existed.
 | MALL OF THE FUTURE: KONBINI WARS | https://crackytests.github.io/cursed/kw/ |
 | ROMANCING STREAM: The Ten Cartridges | https://crackytests.github.io/cursed/rsopus/ |
 | CARL DENTON: Deus Ex Nevada | https://crackytests.github.io/cursed/dx/ |
+| CARL DENTON: Deus Ex Nevada — 3D | https://crackytests.github.io/cursed/dx3d/ |
+| DEAD AIR: The Chronicles of the Great Basin | https://crackytests.github.io/cursed/deadair/ |
 | VISITOR: The Normalcy | https://crackytests.github.io/cursed/vn/ |
 | CHROME FORCE: Requiem of the Wardragon | https://crackytests.github.io/cursed/cf/ |
 | CHROME FORCE EXTENDED | https://crackytests.github.io/cursed/cfe/ |
@@ -67,6 +69,8 @@ Lost games from a studio that never existed.
 - `dm/` — EYE OF THE BEHOLDEN II: The Legend of Dark Monday (first-person party dungeon crawler)
 - `kw/` — MALL OF THE FUTURE: KONBINI WARS (convenience-store management simulation)
 - `dx/` — CARL DENTON: DEUS EX NEVADA (a Deus Ex immersive sim, top-down: a government hands Carl an ID that says SPECIES: HUMAN, and the price of keeping it is hunting the people it's lying to. Augmentations, skills, stealth, lockpicks and keypads, ten hubs from Mall Island to below Nevada, four endings; design in DX_DESIGN.md)
+- `dx3d/` — CARL DENTON: DEUS EX NEVADA — 3D (the same ten hubs, story files and four endings as `dx/`, played first-person in three.js: lit 3D maps built from the top-down grids, viewmodel weapons, Vegas skyline. Tools: `node tools/dx3dcheck.js`, `tools/dx3dtrailer.js`.)
+- `deadair/` — DEAD AIR: The Chronicles of the Great Basin (a "1996 MS-DOS" first-person open-world RPG in the Daggerfall mold, with Daggerfall Unity's upgrades built in as the Basin Unity *Enhancements* menu. Fantasy Nevada: 17 realms and ~250 towns, cities and dungeons, use-based skills, spellmaking, guilds with their own stories, courts ruled by the cast, a stagecoach, a 41-track soundtrack, and a main quest from Yoko's letter to the Mic of Rhyolite with seven endings. Design in DEADAIR_DESIGN.md; tests: `node tools/datest.js`, `node tools/daaudit.js`.)
 - `vn/` — VISITOR: THE NORMALCY (Vampire: The Masquerade – Bloodlines with aliens, top-down: Los Angeles is full of visitors pretending to be people, and Carl has been breaking their First Rule, Be Normal, on stream for years. Pick a species, feed, keep your Normalcy and your Humanity, choose a side; five endings; design in VN_DESIGN.md)
 
 FACE: BEFORE THE STREAM happens before everything else; THE END's last text prompt leads to it.
