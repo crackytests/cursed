@@ -7,7 +7,17 @@ const META_KEY = 'gb_undercity_meta_v1';
 
 function loadMeta() {
   const m = fetchStore(META_KEY);
-  return (m && Array.isArray(m.endings)) ? m : { endings: [], runs: 0, bestCredits: 0 };
+  const out = (m && Array.isArray(m.endings)) ? m : { endings: [], runs: 0, bestCredits: 0 };
+  out.lives = out.lives || [];
+  return out;
+}
+
+// Finished stories carry across lives (later: they unlock that citizen as playable).
+function recordLifeMeta(id) {
+  const m = loadMeta();
+  if (m.lives.includes(id)) return;
+  m.lives.push(id);
+  store(META_KEY, m);
 }
 
 function recordEndingMeta(endingId, W) {
@@ -20,7 +30,7 @@ function recordEndingMeta(endingId, W) {
 }
 
 const UI = {
-  mode: 'boot', // boot | title | help | chronicle | create | hub | npc | schedule | work | map | contracts | market | citizens | district | save | ending
+  mode: 'boot', // boot | title | help | chronicle | create | hub | npc | schedule | work | map | contracts | market | citizens | district | save | you | ending
   bootT: 0,
   W: null,
   createOrigin: 'drifter',
@@ -40,6 +50,11 @@ const UI = {
   citSel: 'kiki',
   toast: '',
   toastCol: null,
+  evPage: 0,
+  evFor: null,
+  after: null,     // { title, cg, say, lines, msg, arcDone }
+  apPick: null,    // contract id while choosing an approach
+  showReplay: null,
 
   setToast(msg, col = C.bone) {
     this.toast = String(msg || '');
@@ -78,7 +93,7 @@ const UI = {
     this.herePage = 0;
     this.mapSel = this.W.player.loc;
     this.schedRun = null;
-    this.setToast(`Welcome to District 09, ${this.W.player.name}. Live free — rent hits in 7 days.`, C.hi);
+    this.setToast(`Welcome to District 09, ${this.W.player.name}. Rent's due in 7 days. Mercy says hi.`, C.hi);
     this.saveAuto();
     gbsfx('ok');
     this.setMode('hub');
@@ -219,18 +234,23 @@ const UI = {
     if (!sr || sr.done || this.W.pendingEvent || this.W.pendingCombat) return;
     const step = runScheduleDay(this.W, sr.idx);
     const r = step.res;
+    if (this.W.pendingShow) {
+      const sh = this.W.pendingShow;
+      sr.logs.unshift(`   FACE AT 1AM: ${sh.lines[1] || sh.lines[0]}`);
+      this.W.pendingShow = null;
+    }
     const stText = Object.entries(r.statDeltas || {}).map(([k, v]) => `+${v}${k.slice(0, 3).toUpperCase()}`).join(' ');
     const line = `DAY ${sr.idx + 1} (${shortDate(this.W)}): ${r.name}${step.fallback ? ' [AUTO-REST]' : ''} (${r.payDelta >= 0 ? '+' : ''}${r.payDelta}Cr ${stText})`;
     sr.logs.unshift(line);
     sr.idx++;
     gbsfx('day');
     if (step.interrupted) {
-      sr.logs.unshift('!! EMERGENT EVENT INTERRUPTED THE SCHEDULE !!');
+      sr.logs.unshift('!! SOMETHING CAME UP. THE WEEK WAITS. !!');
       gbsfx('alarm');
     }
     if (sr.idx >= 7) {
       sr.done = true;
-      sr.logs.unshift(`WEEK COMPLETE! Credits: ${this.W.player.credits} Cr | Debt: ${this.W.player.debt} Cr | Stress: ${this.W.player.stress}%`);
+      sr.logs.unshift(`WEEK DONE. ${this.W.player.credits} Cr, ${this.W.player.debt} debt, stress ${this.W.player.stress}%.`);
       this.setToast(`7-day schedule finished (Day ${this.W.day}, ${this.W.player.credits} Cr).`, C.grn);
       this.saveAuto();
     }
@@ -250,9 +270,15 @@ const UI = {
   },
 
   doContract(cid, method = 'standard') {
+    const c = this.W.player.activeContracts.find(x => x.id === cid);
+    const s0 = GBD.snap(this.W);
     const res = resolveContract(this.W, cid, method);
+    this.apPick = null;
     this.setToast(res.msg, res.ok ? C.hi : C.red);
     if (this.mode === 'npc') this.npcMsg = res.msg;
+    if (c && method !== 'scout' && (res.ok || GBD.diff(this.W, s0).length)) {
+      this.after = { title: res.ok ? `DONE: ${c.title}` : `IT WENT WRONG: ${c.title}`, cg: LOC_MAP[this.W.player.loc].bg, say: [], msg: res.msg, lines: GBD.diff(this.W, s0) };
+    }
     gbsfx(res.ok ? 'coin' : 'deny');
     this.saveAuto();
   },
@@ -292,9 +318,14 @@ const UI = {
     this.saveAuto();
   },
 
-  chooseEvent(idx) {
-    const res = resolveEventChoice(this.W, idx);
+  chooseEvent(idx, viaMercy = false) {
+    const ev = this.W.pendingEvent;
+    if (!ev) return;
+    const s0 = GBD.snap(this.W);
+    const res = resolveEventChoice(this.W, idx, viaMercy);
     this.setToast(res.msg, res.ok ? C.hi : C.red);
+    if (!res.ok) { gbsfx('deny'); return; }
+    if (res.arcDone) recordLifeMeta(res.arcDone);
     if (this.W.player.ended) {
       recordEndingMeta(this.W.player.endingId, this.W);
       this.saveAuto();
@@ -307,7 +338,84 @@ const UI = {
       music('combat');
       return;
     }
-    gbsfx(res.ok ? 'ok' : 'deny');
+    const ch = ev.choices[idx];
+    this.after = {
+      title: viaMercy ? `MERCY CHOSE: ${ch.label}` : ch.label,
+      cg: ev.cg, say: res.say || [], msg: res.msg, lines: GBD.diff(this.W, s0), arcDone: res.arcDone || null,
+    };
+    gbsfx(res.arcDone ? 'heart' : 'ok');
+    this.saveAuto();
+  },
+
+  askMercy() {
+    const ci = GBD.careIdx(this.W.pendingEvent);
+    if (ci < 0) return;
+    this.chooseEvent(ci, true);
+  },
+
+  pushBack() {
+    const r = GBD.pushBack(this.W);
+    this.setToast(r.msg, r.ok ? C.amb : C.red);
+    gbsfx(r.ok ? 'alarm' : 'deny');
+  },
+
+  closeAfter() {
+    this.after = null;
+    gbsfx('tick');
+    if (this.W.player.ended) { recordEndingMeta(this.W.player.endingId, this.W); this.setMode('ending'); }
+  },
+
+  closeShow() {
+    if (this.showReplay) this.showReplay = null;
+    else this.W.pendingShow = null;
+    gbsfx('tick');
+    this.saveAuto();
+  },
+
+  replayShow() {
+    if (!this.W.lastShow) return;
+    this.showReplay = this.W.lastShow;
+    gbsfx('ok');
+  },
+
+  startStory(id) {
+    const ev = GBD.startArc(this.W, id);
+    if (!ev) { gbsfx('deny'); return; }
+    this.evPage = 0;
+    gbsfx('ok');
+  },
+
+  pickApproach(cid) {
+    const c = this.W.player.activeContracts.find(x => x.id === cid);
+    if (!c) return;
+    this.apPick = cid;
+    gbsfx('tick');
+  },
+
+  takeRoad(kind) {
+    const r = GBW.startTrip(this.W, kind);
+    if (!r.ok) { this.setToast(r.msg, C.red); gbsfx('deny'); return; }
+    this.evPage = 0;
+    gbsfx('travel');
+  },
+
+  meetRival() {
+    if (!GBW.startRival(this.W)) { gbsfx('deny'); return; }
+    this.evPage = 0;
+    gbsfx('ok');
+  },
+
+  joinFront(side) {
+    const r = GBW.joinFront(this.W, side);
+    this.setToast(r.msg, r.ok ? C.hi : C.red);
+    gbsfx(r.ok ? 'ok' : 'deny');
+    this.saveAuto();
+  },
+
+  mercyPlan() {
+    const r = GBD.mercyPlan(this.W);
+    this.setToast(r.msg, C.amb);
+    gbsfx('ok');
     this.saveAuto();
   },
 
@@ -379,11 +487,38 @@ function handleKeys() {
     return;
   }
 
-  // Pending event choices via 1-4
+  if (UI.after) {
+    if (KP.Enter || KP.Space || KP.Escape) UI.closeAfter();
+    return;
+  }
+
+  // Event pages, then choices by row number
   if (UI.W && UI.W.pendingEvent) {
-    for (let i = 0; i < 4; i++) {
-      if (KP['Digit' + (i + 1)] && UI.W.pendingEvent.choices[i]) UI.chooseEvent(i);
+    const ev = UI.W.pendingEvent;
+    const n = (ev.pages || [0]).length;
+    if (UI.evFor === ev && (UI.evPage || 0) < n - 1) {
+      if (KP.Enter || KP.Space) { UI.evPage++; gbsfx('tick'); }
+      return;
     }
+    const rows = eventRows(UI.W, ev);
+    for (let i = 0; i < rows.length; i++) {
+      if (KP['Digit' + (i + 1)] && !rows[i].hidden) { UI.chooseEvent(rows[i].i); return; }
+    }
+    if (KP.KeyP) UI.pushBack();
+    else if (KP.KeyM) UI.askMercy();
+    return;
+  }
+
+  if (UI.apPick) {
+    const c = UI.W.player.activeContracts.find(x => x.id === UI.apPick);
+    const list = c ? GBD.approaches(UI.W, c) : [];
+    for (let i = 0; i < list.length; i++) if (KP['Digit' + (i + 1)]) { UI.doContract(c.id, list[i].id); return; }
+    if (KP.Escape) UI.apPick = null;
+    return;
+  }
+
+  if (UI.W && (UI.showReplay || (UI.W.pendingShow && !UI.schedRun))) {
+    if (KP.Enter || KP.Space || KP.Escape) UI.closeShow();
     return;
   }
 
@@ -415,6 +550,8 @@ function handleKeys() {
     else if (KP.Digit6) UI.setMode('citizens');
     else if (KP.Digit7) UI.setMode('district');
     else if (KP.Digit8) UI.setMode('save');
+    else if (KP.Digit9) UI.setMode('you');
+    else if (KP.Digit0) UI.replayShow();
   }
 }
 
@@ -448,8 +585,15 @@ const mainScene = {
     if (!UI.W) return drawTitle(UI);
     if (UI.mode === 'ending') return drawEnding(UI);
     if (UI.W.pendingCombat) return drawCombat(UI);
+    if (UI.after) return drawAfter(UI);
     if (UI.W.pendingEvent) return drawEventModal(UI);
+    if (UI.showReplay || (UI.W.pendingShow && !UI.schedRun)) return drawShow(UI);
 
+    if (UI.apPick) { mainScene.drawMode(); clearHot(); return drawApproach(UI); }
+    return mainScene.drawMode();
+  },
+
+  drawMode() {
     switch (UI.mode) {
       case 'hub':       return drawHub(UI);
       case 'npc':       return drawNPC(UI);
@@ -461,6 +605,8 @@ const mainScene = {
       case 'citizens':  return drawCitizens(UI);
       case 'district':  return drawDistrict(UI);
       case 'save':      return drawSave(UI);
+      case 'you':       return drawYou(UI);
+      case 'year':      return drawYear(UI);
       default:          return drawHub(UI);
     }
   },

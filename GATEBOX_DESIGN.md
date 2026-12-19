@@ -72,3 +72,149 @@ Set in **District 09 ("The Sump")**, the multi-tiered Undercity beneath **GateBo
   - [`gatebox/trailer.mp4`](gatebox/trailer.mp4) (`74.13 MB`, H.264 + AAC)
   - [`trailer/gatebox-life-in-the-undercity-trailer.mp4`](trailer/gatebox-life-in-the-undercity-trailer.mp4)
   - [`trailer/gb-contact-sheet.jpg`](trailer/gb-contact-sheet.jpg) & [`tools/shots/gb_trailer_contact.jpg`](tools/shots/gb_trailer_contact.jpg)
+
+---
+
+## 5. GATEBOX 2: "Somebody Lives Here" (upgrade, phases 0–4 built)
+
+The idea: make the people deeper before making the map bigger. New citizens are marked **[NEW]**.
+
+### Phase 0: voice pass & clean choices (built)
+- All text was rewritten in the house voice (`ref/HOST_VOICE.md`): `gbdata.js`, every event, contract, wire line and milestone.
+- Choice labels carry no stat numbers. A cost stays in the label as "(60 Cr)", and a skill check shows its odds (GOOD ODDS / FAIR ODDS / LONG SHOT). The numbers appear afterwards on the **WHAT CHANGED** card, which is built by diffing a before/after snapshot (`GBD.snap` / `GBD.diff`).
+- Citizens greet you by state: `talk.broke/stressed/driven` alternate with the affinity lines.
+
+### Phase 1: deeper, not bigger (built)
+- **Stories** (`gbstory.js` `ARCS`): every citizen has one. That's 3 beats each for the original 16, plus 4 each for Rosa, Dez and Mercy.
+  - A beat fires when its `need` passes, the citizen is where you are, and at least 2 days have passed since their last beat. It can also be opened from their screen ("! WANTS TO TALK").
+  - Beats are paged scenes with choices. A choice can depend on flags set in other people's stories: Ghost↔Null, Marrow→Niko's sister, Linda→Sera, Tama names Rosa or Mina, Vex's apology needs "why".
+  - A finished story is written to meta `lives`, which Phase 5 uses.
+- **Scenes you walk in on** (`WITNESS` + `PAIR_SCENES`) replace the old street-clash event.
+  - They come from the live 19×19 web: a feud (≤ −40), LOVERs, or a debt.
+  - Both people speak in their own `say` lines.
+  - Ten signature pairs (Face+Ghost, Tama+Vex, Kiki+Rosa, ...) have their own scenes.
+- **FACE AT 1AM** (`FACE_SHOW`):
+  - The sim logs the day's stories into `W.today` (arrests, brawls, loans, defections, romances, milestones, jobs, snitching, mercy, riots, story beats, Care use).
+  - At 01:00 Face builds a show in host voice from up to three of them. It sometimes includes a call-in job, which raises that contract's pay.
+  - The show only interrupts nights that touch you or people you know. Every show is kept as LAST SHOW [0]. During a planned week it goes into the log instead.
+- **Contract approaches**: HAND IT OVER / TALK / LEAN ON THEM, SCOUT FIRST (+15, costs a slot), PAY THE PATROL/GUARD, PAY IT YOURSELF (covers the target's debt; counts as a mercy), FILE IT BLANK or TIP THEM OFF (audits), and SELL OUT (Compliance pays 1.2×, the client finds out, counts as snitching).
+- **WANTED** (heat ≥ 70): Spire-owned places won't sell to you or hire you, sweeps get likelier, and bribes cost double. **BARRED** (rep ≤ −30 with a place's owner) works the same way.
+- **Crew loyalty** (0–10, starts at 6):
+  - −2 when your rep with their faction drops by 8 or more in a day; +1 when it rises.
+  - At 8 or more: +12 Cr per shift and +4 attack.
+  - At 0 they leave in the night with 10% of your credits.
+- **Titles from deeds** (see YOU [9]): NEIGHBOR, COMPANY MAN, SHAKEDOWN ARTIST, BAIL BONDSMAN, BRAWLER, SOMEBODY, YOUR OWN AUTHOR, WELL CARED FOR, REGULAR LISTENER. Each comes with a small edge.
+
+### Phase 2: GateBox Care / Authorship (built)
+- **MERCY-09** [NEW] is the Care unit in a jar that comes with your lease. She is fixed at your home and can't be fought, recruited or extorted.
+  - Every event that has a "care" answer marks it.
+  - ASK MERCY [M] picks that answer for you (stress −8, Authorship −5).
+- **Authorship** starts at 100 and sets how much Mercy filters:
+  - 70+: you see everything.
+  - 40–69: one option is hidden.
+  - 15–39: you see her pick and one other.
+  - Under 15: you see only her pick.
+  - PUSH BACK [P] shows everything again, at a stress cost (+6/12/20) and for +2/3/4 Authorship.
+  - Picking a non-care answer gives +1.
+- Other things that cost Authorship:
+  - She covers short rent with a Civic Stipend (−8, pod quota +1); you can turn this off on the YOU screen.
+  - MERCY PLANS the week (−6).
+  - QUIET MODE at stress 80 or more.
+  - Gossip with her (−2).
+- Below 40 the capsule art changes to the spotless `bg_tenement_care`. At 0 she offers you a berth (the pod ending).
+- Her story branches:
+  - She learns: she asks you why, then hears Tama's first "no", then asks you to unplug her. Unplugged (`mercy_free`), she stops filtering, joins the Guild, and romance opens up.
+  - She soothes (Authorship under 40): it ends at the berth.
+
+### New citizens
+- **Rosa Gordillo** [NEW] (Guild): a line cook who defected from the franchise in City Two. Her story is "A Dish With No Name": a rival of Kiki, a franchise cease-and-desist, opening night (`cg_kitchen`).
+- **Dez Pell** [NEW] (Rebel): woke up in Pod 2216 and still reads as asleep, so he can't be arrested, has no heat, and pays no rent. His story "Form 9-A" ties into Niko's sister and Linda (`cg_pod_wake`).
+- **MERCY-09** [NEW] (Corp, then Guild if unplugged): see Phase 2.
+
+### Phase 3: every year different (built, `gbwide.js` + `gbstory2.js`)
+- **Omens.** The year rolls two of ten, for example RATION FAMINE, COMPLIANCE AUDIT, LENO TAPE CRAZE, WET YEAR, OPEN ROAD, RED YEAR, A LONELY YEAR.
+  - Each one moves prices, pay, stress, sweep odds, heat or Mercy's pull, and weights the deck.
+  - A new year (day 337) rolls new omens and a new rival. Face reads the omens on air.
+- **The other hustler.** Each year brings a new one: Ozzie Crane (corp), Dolores "Dee" Varga (crime) or Pim Lasko (union).
+  - They roam their three places and take contracts off the Board.
+  - At 70+ power they own their turf, and prices there go up 15%.
+  - Every contract you finish knocks their power down.
+  - When they're at your Board, the hub shows a button. You can:
+    - talk;
+    - take a job back (a check);
+    - settle it outside (a check; win and they leave the district);
+    - split the board (needs 16 affinity; you get a 25 Cr weekly cut);
+    - walk away.
+- **The deck.** 42 "little things": 30 in City One, 12 in City Two. Each has needs (place, time, who's here, debt, menu standing, items, flags).
+  - Weighted by omen tags, and never one of the last 8 drawn.
+  - `{A}` is bound to somebody actually standing there.
+- **Fronts.** Five kinds: THE SWEEP, QUOTA DRIVE, THE STRIKE, RATION CUT, RED NIGHT.
+  - Each is called 7 days ahead on the wire, at least 28 days apart. An omen can favor one.
+  - Citizens sign up through faction, their affinity with each leader, and how much they like you. Your crew follows you.
+  - DISTRICT → THIS YEAR shows both sides and lets you join one or stay out.
+  - On the day the scene runs. Strength comes from grit + nerve + faction influence, and your side gets a push. The result moves influence, unrest and lockdown, and the wire says who won.
+  - A front you miss still happens.
+
+### Phase 4: INTERSTATE 80 (built)
+- **The road.** Kiki's van leaves from Baja Sluice for City Two and comes back from Lot 3.
+  - The fare is 60 Cr, free if Kiki likes you (aff 25+) or under the OPEN ROAD omen. You can carry crates.
+  - The trip is three legs drawn from twelve: dust storm, toll, a hitcher, a flat, a dead mall, radio, the joint checkpoint, the billboard, another van, driving at night, a car in trouble, stars.
+  - Each leg takes a time slot. Crates pay out on arrival, and some legs cost you one.
+- **City Two** (Gordita Boulevard / Wendy's Plaza): six places with their own map, board, jobs, homes, shops and music.
+  - Places: Gordita Boulevard, Wendy's Plaza, The Window (Ration Control), Baja Bottling Works, Franchise Family Blocks, Drive-Thru Lot 3.
+  - Food instead of pods. MENU standing (0–100, shown in the top bar) sets your daily allotment:
+    - 30+: HP and less stress.
+    - 70+: twice the stress relief and cheaper food.
+    - Below 30: a bad beep and more stress.
+  - Window and Bottling shifts raise your standing. Lupe's back kitchen and heat lower it.
+  - Gorditas are cheap there. Leno tapes sell high.
+- **Six new citizens** [NEW], each with a 3-beat story:
+
+  | Citizen | Faction | Who they are | Story |
+  |---|---|---|---|
+  | Della Tri | corp | district-manager android | One Memo |
+  | Hollis Pratt | union | bottling line lead | Not a Flavor: the franchise renamed his union Team Fizz |
+  | Lupe Navarro | crime | back-kitchen cook; Rosa's old line partner | A Kitchen With a Door |
+  | Benny Ocampo | occult | sits at the speaker post where Face's show leaks up the interstate | Hear the Order |
+  | Tico Ruiz | crime | sauce smuggler; Kiki's partner | The Hot One |
+  | June Park | rebel | 71, plaza historian with tapes | Put the Plaque Back |
+
+  There are four new pair scenes across the two cities.
+- **Moving.** You can lease the Franchise Family Unit, but only while you're in City Two. Homes, travel and schedules are per city. Your week swaps when you cross.
+- **New ending: A LIFE ON GORDITA BOULEVARD.** Live in City Two with Bond 50+ with two neighbors there.
+- **The chicken city.** Tico drives you from Lot 3 (two legs) to test Face's microwave-chicken rumor. The fryers are on the floor with everyone. The microwave is upstairs on the executives' sky-bridge.
+- Art wave 5 (`tools/gbgen.js wave=5`, 18 images): seven backgrounds, `cg_kfc_city`, `cg_front`, six citizen portraits and three rival portraits.
+
+### Phase 5: Everybody Lives Here (Taikō Risshiden-style, designed; tracking is live)
+- Every finished story unlocks that citizen as a playable life. The title screen already counts STORIES SEEN (`meta.lives`).
+- Playing as X means:
+  - X is removed from `W.npcs`, and `pRel` is seeded from X's own row of the social web.
+  - X keeps their home, job, wallet, debts and ambition.
+  - X gets role commands in place of the generic dock, for example:
+    - Kiki: RUN CONVOY
+    - Linda-09: a DESK of petitions to approve
+    - Gant: PATROL / LOOK AWAY
+    - Tama: the COUNTER
+    - Marrow: SURGERY
+    - Face: BROADCAST (you write the show)
+    - Ghost: CHALK
+    - Yoko: the GRID
+    - Niko: SPLICE
+    - Hector: AUDIT
+    - Rosa: the KITCHEN
+    - Dez: being nobody
+    - Mercy: deciding for someone else
+- Prep before Phase 5: make every hardcoded `W.npcs.<id>` lookup in `gbsim.js` (board givers, riot/sweep speakers, milestones) null-safe.
+
+### Files
+- `gatebox/gbstory.js`: content (arcs, scenes, show copy, titles, Mercy lines).
+- `gatebox/gbdeep.js`: rules (`GBD.*`).
+- `gatebox/gbstory2.js`: phase 3–4 content (City Two arcs, omens, rivals, deck, fronts, road).
+- `gatebox/gbwide.js`: phase 3–4 rules (`GBW.*`): year, rival, deck, fronts, road, City Two board and allotment.
+- Hooks in `gbsim.js` / `gbcombat.js`.
+- Screens in `gbview.js` (event pages, WHAT CHANGED card, FACE AT 1AM, approach picker, YOU).
+- Old saves are upgraded on load by `GBD.ensure`.
+- Art wave 4 (`tools/gbgen.js`): `p_rosa`, `p_dez`, `p_mercy`, `bg_tenement_care`, `cg_broadcast` (Face from `ref/old-face.webp`), `cg_pod_wake`, `cg_kitchen`, `cg_witness`.
+- Verify:
+  - `node tools/gbtest.js`: 31 checks. Every story (25) can be seen to its end; text fits; tiers, rent, sleepers, WANTED, loyalty, save upgrade; 720 sim days; omens, rival, deck, fronts, both road trips, KFC, the franchise ending.
+  - `node tools/gbbrowser.js`: Chromium, 40 shots in `gatebox/shots/` (25–40 are phases 3–4).

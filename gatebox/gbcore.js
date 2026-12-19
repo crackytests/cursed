@@ -281,7 +281,8 @@ Object.assign(TRACKS, {
 });
 
 function pickLocationMusic(locId) {
-  if (locId === 'spire') return 'spire';
+  if (locId === 'spire' || locId === 'window' || locId === 'boulevard') return 'spire';
+  if (locId === 'lot') return 'vault';
   if (locId === 'vault' || locId === 'pods' || locId === 'clinic') return 'vault';
   return 'undercity';
 }

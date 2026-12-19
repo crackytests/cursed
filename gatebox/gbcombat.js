@@ -17,7 +17,7 @@ const _clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 function startSkirmish(W, foeId, opts = {}) {
   const foeNpc = W.npcs[foeId];
   const foeDef = _C_CIT[foeId];
-  if (!foeNpc || !foeDef) return null;
+  if (!foeNpc || !foeDef || foeDef.fixed) return null;
 
   const ps = _pStats(W);
   const allies = [{
@@ -25,7 +25,7 @@ function startSkirmish(W, foeId, opts = {}) {
     portrait: W.player.portrait, col: '#f0b848',
     hp: Math.max(10, W.player.hp), maxHp: W.player.maxHp,
     sp: 30, maxSp: 30,
-    atk: ps.atk, def: ps.def, tech: ps.tech, talk: ps.talk,
+    atk: ps.atk + (typeof GBD !== 'undefined' && GBD.hasTitle(W, 'brawler') ? 3 : 0), def: ps.def, tech: ps.tech, talk: ps.talk,
     guard: false, stun: 0, flash: 0,
     skill: 'Chrome Arc-Surge',
   }];
@@ -40,7 +40,7 @@ function startSkirmish(W, foeId, opts = {}) {
       portrait: cn.portrait, col: cn.col,
       hp: Math.max(25, cn.hp), maxHp: cn.maxHp,
       sp: 24, maxSp: 24,
-      atk: cd.combat.atk, def: cd.combat.def,
+      atk: cd.combat.atk + ((cn.loyal || 0) >= 8 ? 4 : 0), def: cd.combat.def,
       tech: Math.round(cn.stats.chrome * 0.55 + cn.stats.wit * 0.3),
       talk: Math.round(cn.stats.charm * 0.6),
       guard: false, stun: 0, flash: 0,
@@ -255,6 +255,7 @@ function finishCombat(W, B, outcome) {
   }
 
   if (outcome === 'win') {
+    if (typeof GBD !== 'undefined') GBD.deed(W, 'wins');
     const loot = Math.min(foe ? foe.credits : 80, 55 + Math.round(_rng(W) * 65));
     p.credits += loot;
     p.stats.grit = _clamp(p.stats.grit + 2, 0, 100);

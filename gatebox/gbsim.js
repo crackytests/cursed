@@ -295,7 +295,7 @@ function createWorld(opts = {}) {
     else addItem(W, iid, 1);
   }
 
-  // Instantiate all 16 autonomous inhabitants
+  // Instantiate every citizen
   for (const c of _CITIZENS) {
     const knows = (origin.knows && origin.knows[c.id]) || 0;
     W.npcs[c.id] = {
@@ -329,14 +329,15 @@ function createWorld(opts = {}) {
   }
 
   // Seed 4 initial district rumors
-  pushRumor(W, 'Kiki Baja is running hot Taco-Hut Gorditas through the Sluice after dark.', 'kiki', 1, 'crime', ['kiki', 'niko', 'tama', 'carl'], true);
-  pushRumor(W, 'Commissioner Linda-09 wants District 09 Pod-Enrollment up to 80% before winter.', 'linda', -1, 'corp', ['linda', 'hector', 'gant', 'sera'], true);
-  pushRumor(W, 'Foreman Kuroda and the Foundry crew are quietly stockpiling wrenches for a strike.', 'kuroda', 1, 'union', ['kuroda', 'mina', 'tama', 'yoko'], false);
-  pushRumor(W, 'Static from Original Face\'s vault is bleeding into Upper Spire elevator speakers.', 'face', 1, 'rebel', ['face', 'ghost', 'sera', 'null'], false);
+  pushRumor(W, 'Kiki is running hot gorditas through the Sluice after dark. Everybody knows. Nobody says.', 'kiki', 1, 'crime', ['kiki', 'niko', 'tama', 'carl'], true);
+  pushRumor(W, 'Linda-09 wants District 09 at eighty percent pod enrollment by winter.', 'linda', -1, 'corp', ['linda', 'hector', 'gant', 'sera'], true);
+  pushRumor(W, 'Kuroda and the Foundry crew are keeping a lot of wrenches in one place. For no reason. Just wrenches.', 'kuroda', 1, 'union', ['kuroda', 'mina', 'tama', 'yoko'], false);
+  pushRumor(W, 'Face\'s static is leaking into the Upper Spire elevators. People up there keep hearing a guy say "anyway."', 'face', 1, 'rebel', ['face', 'ghost', 'sera', 'null'], false);
 
-  pushWire(W, 'JAN 01, 2039: Shift sirens wail across District 09. Another day beneath GateBox Mega City One.', 'system');
-  pushWire(W, 'Oba-chan Tama fires up the Buried Mall noodle burners while Spire drones sweep the upper grates.', 'life', 'mall');
+  pushWire(W, 'JAN 01, 2039. Shift sirens. Another day under GateBox Mega City One.', 'system');
+  pushWire(W, 'Tama has the burners going at the Buried Mall. Drones are sweeping the upper grates. Normal morning.', 'life', 'mall');
 
+  GBD.ensure(W);
   updatePlayerCareer(W);
   refreshBoard(W);
   return W;
@@ -367,9 +368,12 @@ function npcGreeting(W, npc) {
   const def = _CITIZEN_MAP[npc.id];
   if (npc.jailedDays > 0) return 'Caught in Spire holding. Got bail credits or a crowbar?';
   if (npc.injuredDays > 0) return 'Still sore from that scrap in the tunnel... Marrow charged me forty credits for stitches.';
+  if (npc.id === 'mercy') return GBD.mercyLine(W);
   const pr = npc.pRel;
   if (pr.tag === 'LOVER') return def.lines.lover;
   if (pr.aff <= -30) return def.lines.rival;
+  const st = def.talk && def.talk[npc.mood.toLowerCase()];
+  if (st && (W.day + W.slot) % 2 === 0) return st;
   if (pr.aff >= 50) return def.lines.ally;
   if (pr.aff >= 18) return def.lines.warm;
   return def.lines.stranger;
@@ -380,6 +384,7 @@ function itemPrice(W, itemId, locId, selling = false) {
   let mod = (W.district.locState[locId] && W.district.locState[locId].priceMod) || 1.0;
   if ((it.kind === 'food' || it.id === 'gordita_pack') && W.district.rationSupply < 45) mod *= 1.25;
   if (it.illegal && W.district.lockdownDays > 0) mod *= 1.3;
+  mod *= GBW.priceMul(W, it, locId, selling);
   const charmDisc = 1 - Math.min(0.18, effStats(W).charm * 0.002);
   const buyP = Math.max(5, Math.round(it.price * mod * charmDisc));
   return selling ? Math.max(3, Math.round(buyP * 0.58)) : buyP;
@@ -387,8 +392,9 @@ function itemPrice(W, itemId, locId, selling = false) {
 
 // ---- Dynamic Lunatic Dawn II Contract Generator ----
 function refreshBoard(W) {
+  if (GBW.inC2(W)) return GBW.board2(W);
   const pool = [];
-  const allNpcs = Object.values(W.npcs).filter(n => n.jailedDays === 0);
+  const allNpcs = Object.values(W.npcs).filter(n => n.jailedDays === 0 && !GBD.isFixed(n) && !n.asleep && GBW.cityOf(n.home) === 1);
   const debtors = allNpcs.filter(n => n.debt >= 45 || n.credits < 90);
   const hotNpcs = allNpcs.filter(n => n.heat >= 22);
   const needers = allNpcs.filter(n => n.id !== 'linda');
@@ -399,8 +405,8 @@ function refreshBoard(W) {
   pool.push({
     id: 'c' + (++W.contractSeq), kind: 'deliver', faction: 'crime',
     giverId: sender1.id, targetId: recv1.id, loc: recv1.loc,
-    title: `Hot Parcel for ${recv1.short}`,
-    desc: `${sender1.short} needs an unmarked thermal crate slipped to ${recv1.name} without alerting Spire patrols.`,
+    title: `A warm box for ${recv1.short}`,
+    desc: `${sender1.short} has a crate that's still warm and shouldn't be. Get it to ${recv1.short} without a patrol seeing the handoff.`,
     pay: 95 + simInt(W, 45), repGain: 8, heatGain: 6, expiresDay: W.day + 6,
   });
 
@@ -412,8 +418,8 @@ function refreshBoard(W) {
       pool.push({
         id: 'c' + (++W.contractSeq), kind: 'collect', faction: giver.faction,
         giverId: giver.id, targetId: tgt.id, loc: tgt.loc,
-        title: `Collect Ledger from ${tgt.short}`,
-        desc: `${giver.short} says ${tgt.name} owes ${Math.max(40, tgt.debt)} Cr. Persuade, settle, or collect by muscle.`,
+        title: `${tgt.short} owes ${giver.short}`,
+        desc: `${giver.short} says ${tgt.short} owes about ${Math.max(40, tgt.debt)} Cr. Talk it out, lean on them, or find some other way.`,
         pay: 110 + simInt(W, 50), repGain: 9, heatGain: giver.faction === 'crime' ? 7 : -2, expiresDay: W.day + 6,
       });
     }
@@ -426,8 +432,8 @@ function refreshBoard(W) {
     pool.push({
       id: 'c' + (++W.contractSeq), kind: 'audit', faction: 'corp',
       giverId: giver.id, targetId: suspect.id, loc: suspect.loc,
-      title: `Compliance Audit: ${suspect.short}`,
-      desc: `${giver.short} wants field verification on ${suspect.name}'s street heat (${suspect.heat}) at ${_LOC_MAP[suspect.loc].short}.`,
+      title: `Write up ${suspect.short}`,
+      desc: `${giver.short} wants somebody to "verify" ${suspect.short}'s street activity at ${_LOC_MAP[suspect.loc].short}. It's a report. It's also a name on a list.`,
       pay: 120 + simInt(W, 55), repGain: 10, heatGain: -6, expiresDay: W.day + 6,
     });
   }
@@ -438,8 +444,8 @@ function refreshBoard(W) {
   pool.push({
     id: 'c' + (++W.contractSeq), kind: 'rally', faction: rGiver.faction,
     giverId: rGiver.id, targetId: null, loc: rLoc,
-    title: rGiver.faction === 'rebel' ? `Drop Flyers at ${_LOC_MAP[rLoc].short}` : `Union Watch at ${_LOC_MAP[rLoc].short}`,
-    desc: `${rGiver.short} asks you to hold the floor and rally workers at ${_LOC_MAP[rLoc].name}.`,
+    title: rGiver.faction === 'rebel' ? `Flyers at ${_LOC_MAP[rLoc].short}` : `Hold the floor at ${_LOC_MAP[rLoc].short}`,
+    desc: `${rGiver.short} needs somebody who can talk to get up on a crate at ${_LOC_MAP[rLoc].name} and keep people there till the shift bell.`,
     pay: 85 + simInt(W, 40), repGain: 10, heatGain: rGiver.faction === 'rebel' ? 6 : 1, expiresDay: W.day + 6,
   });
 
@@ -449,8 +455,8 @@ function refreshBoard(W) {
   pool.push({
     id: 'c' + (++W.contractSeq), kind: 'splice', faction: hGiver.faction,
     giverId: hGiver.id, targetId: null, loc: hLoc,
-    title: hGiver.id === 'ghost' ? 'Recalibrate Red-Rift Sigil' : 'Tap Middle Layer Pod-Node',
-    desc: `${hGiver.short} needs skilled Chrome/Wit hands inside ${_LOC_MAP[hLoc].name}. High risk, strong payout.`,
+    title: hGiver.id === 'ghost' ? 'Fix the chalk in the Vault' : 'Tap a pod node',
+    desc: `${hGiver.short} needs steady hands in ${_LOC_MAP[hLoc].name}. It pays well because it goes wrong a lot.`,
     pay: 145 + simInt(W, 65), repGain: 11, heatGain: hLoc === 'pods' ? 9 : 2, expiresDay: W.day + 7,
   });
 
@@ -464,7 +470,7 @@ function refreshBoard(W) {
       id: 'c' + (++W.contractSeq), kind: 'favor', faction: fTgt.faction,
       giverId: fTgt.id, targetId: fTgt.id, itemId: wantItem, loc: fTgt.loc,
       title: `Bring ${wIt.short} to ${fTgt.short}`,
-      desc: `${fTgt.name} is craving ${wIt.name}. Deliver one in person for credits and major Affinity.`,
+      desc: `${fTgt.short} has been thinking about ${wIt.name} all week. Bring one by in person.`,
       pay: Math.round(wIt.price * 1.65) + 35, repGain: 6, heatGain: 0, expiresDay: W.day + 7,
     });
   }
@@ -499,6 +505,11 @@ function resolveContract(W, cid, method = 'standard') {
   if (c.kind === 'favor' && !hasItem(W, c.itemId)) {
     return { ok: false, msg: `You need ${_ITEM_MAP[c.itemId].name} in your pack.` };
   }
+  if (method !== 'standard' && method !== 'muscle') {
+    const r = GBD.runApproach(W, c, method);
+    if (r) return r;
+  }
+  const bonus = (c.scouted ? 15 : 0) + (c.bribed ? 20 : 0);
 
   // Skill check for risky splice / rally / collect
   let success = true;
@@ -508,8 +519,8 @@ function resolveContract(W, cid, method = 'standard') {
     shiftPlayerRel(W, c.targetId, 20, 14);
     note = `${tgt.short} lights up seeing ${_ITEM_MAP[c.itemId].short}!`;
   } else if (c.kind === 'deliver') {
-    const roll = s.nerve + simInt(W, 35);
-    if (W.district.lockdownDays > 0 && roll < 38) {
+    const roll = s.nerve + simInt(W, 35) + bonus;
+    if (W.district.lockdownDays > 0 && !c.bribed && roll < 38) {
       p.heat = simClamp(p.heat + 10, 0, 100);
       note = `Spire patrol spotted the handoff! Still delivered to ${tgt.short}, +10 Heat.`;
     } else {
@@ -518,7 +529,7 @@ function resolveContract(W, cid, method = 'standard') {
     }
   } else if (c.kind === 'collect') {
     if (method === 'muscle') {
-      if (s.grit + s.nerve + simInt(W, 25) >= tgt.stats.grit + 20) {
+      if (s.grit + s.nerve + simInt(W, 25) + bonus >= tgt.stats.grit + 20) {
         shiftPlayerRel(W, tgt.id, -22, -12, 24);
         tgt.debt = Math.max(0, tgt.debt - 50);
         p.stats.sin = simClamp(p.stats.sin + 4, 0, 100);
@@ -530,7 +541,7 @@ function resolveContract(W, cid, method = 'standard') {
         note = `${tgt.short} fought back and slipped away! You took 18 damage.`;
       }
     } else {
-      if (s.charm + s.wit + simInt(W, 30) >= 36) {
+      if (s.charm + s.wit + simInt(W, 30) + bonus >= 36) {
         shiftPlayerRel(W, tgt.id, -4, 4);
         tgt.debt = Math.max(0, tgt.debt - 50);
         note = `You talked ${tgt.short} into a clean settlement without bloodshed.`;
@@ -545,14 +556,14 @@ function resolveContract(W, cid, method = 'standard') {
     p.compliance = simClamp(p.compliance + 8, 0, 100);
     note = `Filed compliance dossier on ${tgt.short} with ${giver.short}.`;
   } else if (c.kind === 'rally') {
-    const score = s.charm + s.wit + simInt(W, 30);
+    const score = s.charm + s.wit + simInt(W, 30) + bonus;
     W.district.unrest = simClamp(W.district.unrest + (c.faction === 'rebel' ? 7 : 3), 0, 100);
     shiftFactionInfluence(W, c.faction, 3);
     note = score >= 45
       ? `Your voice carried across ${_LOC_MAP[p.loc].short}! Crowd morale surged.`
       : `You passed out leaflets before patrols arrived.`;
   } else if (c.kind === 'splice') {
-    const score = s.chrome + s.wit + simInt(W, 30);
+    const score = s.chrome + s.wit + simInt(W, 30) + bonus;
     if (score >= 46) {
       p.stats.chrome = simClamp(p.stats.chrome + 2, 0, 100);
       note = `Clean splice! Bypassed neural alarms and extracted data intact.`;
@@ -570,7 +581,9 @@ function resolveContract(W, cid, method = 'standard') {
   }
 
   W.player.activeContracts.splice(idx, 1);
+  if (c.faction === 'corp' && GBD.hasTitle(W, 'company')) c.pay = Math.round(c.pay * 1.15);
   p.credits += c.pay;
+  GBD.story(W, 'job', c.giverId);
   p.completedContracts++;
   p.rep[c.faction] = simClamp((p.rep[c.faction] || 0) + c.repGain, -100, 100);
   p.heat = simClamp(p.heat + (c.heatGain || 0), 0, 100);
@@ -587,7 +600,12 @@ function resolveContract(W, cid, method = 'standard') {
 function canDoActivity(W, actId) {
   const a = _ACT_MAP[actId]; if (!a) return { ok: false, reason: 'Unknown activity' };
   const p = W.player, s = effStats(W);
+  if ((a.city || 1) !== GBW.cityOf(p.loc)) return { ok: false, reason: 'Other city' };
   if (a.pay < 0 && p.credits < -a.pay) return { ok: false, reason: `Need ${-a.pay} Cr` };
+  if (a.cat === 'job' && a.loc) {
+    const st = GBD.shopState(W, a.loc);
+    if (st) return { ok: false, reason: st === 'WANTED' ? 'WANTED: they won\'t hire you' : 'BARRED: they won\'t hire you' };
+  }
   if (a.req) {
     if (a.req.chrome && s.chrome < a.req.chrome) return { ok: false, reason: `Need Chrome ${a.req.chrome}` };
     if (a.req.compliance && p.compliance < a.req.compliance) return { ok: false, reason: `Need Comp ${a.req.compliance}` };
@@ -618,12 +636,13 @@ function executeActivity(W, actId, opts = {}) {
   let crewBonus = 0;
   for (const cid of p.crew) {
     const cn = W.npcs[cid];
-    if (cn && cn.jailedDays === 0 && cn.injuredDays === 0) crewBonus += 6;
+    if (cn && cn.jailedDays === 0 && cn.injuredDays === 0) crewBonus += (cn.loyal || 0) >= 8 ? 12 : 6;
   }
 
-  const payDelta = a.pay + (a.pay > 0 ? bonusPay + crewBonus : 0);
+  const payDelta = a.pay + (a.pay > 0 ? bonusPay + crewBonus + GBW.payAdd(W, a) : 0);
   p.credits = Math.max(0, p.credits + payDelta);
-  const stressDelta = a.stress + (p.stress > 75 && a.stress > 0 ? 4 : 0);
+  const stressDelta = a.stress + (p.stress > 75 && a.stress > 0 ? 4 : 0) + GBW.stressAdd(W, a);
+  if (a.menu) p.menu = simClamp(p.menu + a.menu, 0, 100);
   p.stress = simClamp(p.stress + stressDelta, 0, 100);
   p.hp = simClamp(p.hp + (a.hp || 0), 5, p.maxHp);
   p.heat = simClamp(p.heat + (a.heat || 0), 0, 100);
@@ -671,7 +690,7 @@ function executeActivity(W, actId, opts = {}) {
 function runScheduleDay(W, schedIndex) {
   const actId = W.player.schedule[schedIndex % 7] || 'rest_bunk';
   const chk = canDoActivity(W, actId);
-  const chosenId = chk.ok ? actId : 'rest_bunk';
+  const chosenId = chk.ok ? actId : (GBW.inC2(W) ? 'rest_blocks' : 'rest_bunk');
   const r1 = executeActivity(W, chosenId, { silent: true, noAdvance: true });
   // Advance 1 full day (4 slots) of autonomous district simulation, checking for emergent drama at day's end
   advanceSlot(W, { skipEvent: true });
@@ -694,10 +713,14 @@ function socialAction(W, npcId, verb, extra = null) {
   const p = W.player;
   const s = effStats(W);
   const def = _CITIZEN_MAP[npcId];
+  if (npcId === 'mercy') {
+    const r = GBD.mercySocial(W, verb);
+    if (r) return r;
+  }
 
   if (verb === 'chat') {
     const facBonus = (p.rep[n.faction] || 0) >= 20 ? 4 : (p.rep[n.faction] || 0) <= -20 ? -3 : 0;
-    const gain = Math.max(2, 4 + Math.floor(s.charm / 15) + facBonus + (n.pRel.talkedToday ? -3 : 2));
+    const gain = Math.max(2, 4 + Math.floor(s.charm / 15) + facBonus + (n.pRel.talkedToday ? -3 : 2) + (GBD.hasTitle(W, 'neighbor') ? 2 : 0) + (GBD.hasTitle(W, 'somebody') ? 2 : 0));
     n.pRel.talkedToday = true;
     shiftPlayerRel(W, npcId, gain, Math.max(1, Math.floor(gain * 0.7)));
     p.stress = simClamp(p.stress - 3, 0, 100);
@@ -783,9 +806,10 @@ function socialAction(W, npcId, verb, extra = null) {
   }
 
   if (verb === 'bribe') {
-    if (p.credits < 55) return { ok: false, msg: 'Need 55 Cr to bribe.' };
-    p.credits -= 55;
-    n.credits += 55;
+    const cost = p.heat >= 70 ? 110 : 55;
+    if (p.credits < cost) return { ok: false, msg: `Need ${cost} Cr to bribe.` };
+    p.credits -= cost;
+    n.credits += cost;
     if (n.faction === 'corp') {
       p.heat = simClamp(p.heat - 18, 0, 100);
       p.compliance = simClamp(p.compliance + 5, 0, 100);
@@ -799,7 +823,7 @@ function socialAction(W, npcId, verb, extra = null) {
   }
 
   if (verb === 'extort') {
-    const power = s.grit + s.nerve + simInt(W, 25);
+    const power = s.grit + s.nerve + simInt(W, 25) + (GBD.hasTitle(W, 'shake') ? 10 : 0);
     const resist = n.stats.grit + n.stats.nerve;
     p.stats.sin = simClamp(p.stats.sin + 6, 0, 100);
     p.heat = simClamp(p.heat + 10, 0, 100);
@@ -812,6 +836,7 @@ function socialAction(W, npcId, verb, extra = null) {
       shiftPlayerRel(W, npcId, -28, -20, 26);
       pushRumor(W, `${p.name} shook down ${n.short} for ${take} Cr in ${_LOC_MAP[p.loc].short}!`, null, -1, 'crime', [npcId], true);
       pushWire(W, `You extorted ${take} Cr from ${n.short}! (+10 Heat, +6 Sin)`, 'crime', p.loc);
+      GBD.deed(W, 'extort');
       advanceSlot(W, { skipEvent: true });
       return { ok: true, msg: `${n.short} backed down and handed over ${take} Cr! (+10 Heat)` };
     }
@@ -829,6 +854,7 @@ function socialAction(W, npcId, verb, extra = null) {
     if (n.pRel.aff < 38) return { ok: false, msg: `Need Affinity >= 38 to recruit ${n.short} (currently ${n.pRel.aff}).` };
     if (n.id === 'face') return { ok: false, msg: 'Original Face is bolted to the Vault CRT stack (helps via broadcast!).' };
     p.crew.push(npcId);
+    n.loyal = 6;
     shiftPlayerRel(W, npcId, 6, 8);
     pushWire(W, `${n.short} joined ${p.name}'s Undercity crew!`, 'player', p.loc);
     return { ok: true, msg: `${n.short} joined your crew! (+6 job bonus & fights beside you!)` };
@@ -845,19 +871,22 @@ function socialAction(W, npcId, verb, extra = null) {
     shiftPlayerRel(W, npcId, 16, 18, 0, 'LOVER');
     p.stress = simClamp(p.stress - 22, 0, 100);
     p.morale = simClamp(p.morale + 18, 0, 100);
-    pushWire(W, `You and ${n.short} became partners in the neon shadows of District 09.`, 'romance', p.loc);
+    pushWire(W, `You and ${n.short} are together now. People noticed before you did.`, 'romance', p.loc);
+    GBD.story(W, 'romance', p.name, npcId);
     return { ok: true, msg: `${n.short}: "${def.lines.lover}" (Partner Bond Formed!)` };
   }
 
   if (verb === 'bail') {
     if (n.jailedDays <= 0) return { ok: false, msg: `${n.short} is not in holding.` };
-    if (p.credits < 110) return { ok: false, msg: 'Need 110 Cr for Spire bail.' };
-    p.credits -= 110;
+    const bail = GBD.hasTitle(W, 'bail') ? 80 : 110;
+    if (p.credits < bail) return { ok: false, msg: `Need ${bail} Cr for Spire bail.` };
+    p.credits -= bail;
+    GBD.deed(W, 'bail');
     n.jailedDays = 0;
     n.heat = Math.max(0, n.heat - 20);
     n.loc = n.home;
     shiftPlayerRel(W, npcId, 28, 25);
-    pushWire(W, `You posted 110 Cr bail to spring ${n.short} from Spire holding!`, 'player', 'spire');
+    pushWire(W, `You bailed ${n.short} out of Spire holding.`, 'player', 'spire');
     return { ok: true, msg: `Bailed ${n.short} out of holding! (+28 Affinity, +25 Trust)` };
   }
 
@@ -872,6 +901,8 @@ function socialAction(W, npcId, verb, extra = null) {
 // ---- Shopping, Equipping, Using Items, Housing & Debt ----
 function buyItem(W, itemId) {
   const it = _ITEM_MAP[itemId]; if (!it) return { ok: false, msg: 'Unknown item.' };
+  const shut = GBD.shopState(W, W.player.loc);
+  if (shut) return { ok: false, msg: shut === 'WANTED' ? 'WANTED. Nobody here will sell to you.' : 'BARRED. They won\'t serve you here.' };
   const price = itemPrice(W, itemId, W.player.loc, false);
   if (W.player.credits < price) return { ok: false, msg: `Need ${price} Cr.` };
   W.player.credits -= price;
@@ -908,6 +939,7 @@ function upgradeHousing(W, homeId) {
   const h = _HOUSING_MAP[homeId]; if (!h) return { ok: false, msg: 'Unknown lease.' };
   const p = W.player;
   if (p.home === homeId) return { ok: false, msg: 'Already living here.' };
+  if (GBW.cityOf(h.loc) !== GBW.cityOf(p.loc)) return { ok: false, msg: 'You have to be in that city to sign for it.' };
   const owned = p.ownedHomes.includes(homeId);
   if (!owned && p.credits < h.buy) return { ok: false, msg: `Need ${h.buy} Cr deposit.` };
   if (!owned) {
@@ -946,14 +978,21 @@ function tickNPCs(W) {
       n.activity = `Spire Holding (${n.jailedDays}d left)`;
       continue;
     }
+    const two = GBW.cityOf(n.home) === 2;
     if (n.injuredDays > 0) {
-      n.loc = 'clinic';
+      n.loc = two ? n.home : 'clinic';
       n.mood = 'INJURED';
-      n.activity = `Recovering in Ripper-Ward (${n.injuredDays}d)`;
-      byLoc.clinic.push(n);
+      n.activity = two ? `Laid up at home (${n.injuredDays}d)` : `Recovering in Ripper-Ward (${n.injuredDays}d)`;
+      byLoc[n.loc].push(n);
       continue;
     }
 
+    if (def.fixed) {
+      n.loc = GBD.homeLoc(W);
+      n.activity = GBD.mercyActivity(W);
+      n.mood = 'CALM';
+      continue;
+    }
     let targetLoc = def.schedule[W.slot] || n.work;
     let act = 'Going about daily routine';
 
@@ -961,12 +1000,13 @@ function tickNPCs(W) {
       targetLoc = 'vault';
       act = 'Broadcasting pirate telemetry';
     } else if (n.stress >= 72) {
-      targetLoc = n.credits >= 25 ? 'mall' : n.home;
+      const fun = two ? 'plaza' : 'mall';
+      targetLoc = n.credits >= 25 ? fun : n.home;
       n.stress = simClamp(n.stress - 22, 0, 100);
-      if (targetLoc === 'mall') n.credits = Math.max(0, n.credits - 18);
-      act = targetLoc === 'mall' ? 'Unwinding over hot noodles' : 'Catching restless sleep';
+      if (targetLoc === fun) n.credits = Math.max(0, n.credits - 18);
+      act = targetLoc === fun ? (two ? 'Unwinding on a plaza bench' : 'Unwinding over hot noodles') : 'Catching restless sleep';
     } else if (n.credits < 40 && n.stats.sin >= 30 && simRng(W) < 0.55) {
-      targetLoc = simPick(W, ['mall', 'baja', 'foundry']);
+      targetLoc = simPick(W, two ? ['lot', 'boulevard', 'blocks'] : ['mall', 'baja', 'foundry']);
       act = 'Looking for a quick hustle';
     } else if (n.credits < 45) {
       targetLoc = n.work;
@@ -991,14 +1031,16 @@ function tickNPCs(W) {
           marrow: 'Wiring servo limbs', kuroda: 'Running slurry press', vex: 'Collecting turf cut',
           sera: 'Printing flyers', hector: 'Auditing tax ledgers', tama: 'Serving hot ramen',
           niko: 'Splicing pod lines', gant: 'Patrolling girders', mina: 'Canning protein tins',
-          null: 'Listening to pipes',
+          null: 'Listening to pipes', rosa: 'Cooking at a borrowed burner', dez: 'Pulling a double he isn\'t paid for',
+          della: 'Answering three phones', hollis: 'Running the bottling line', lupe: 'Cooking behind tinfoil',
+          benny: 'Working the 2 AM window', tico: 'Restocking forty-one pockets', june: 'Taping a neighbor',
         };
         act = workVerb[n.id] || 'Working local shift';
       } else if (r < 0.78) {
         // Social pull toward a friend, lover, or rival
         const rels = npcRelationsFor(W, n.id);
         const pickR = rels.length ? simPick(W, rels.slice(0, 4)) : null;
-        if (pickR && W.npcs[pickR.id] && W.npcs[pickR.id].jailedDays === 0) {
+        if (pickR && W.npcs[pickR.id] && W.npcs[pickR.id].jailedDays === 0 && GBW.cityOf(W.npcs[pickR.id].loc) === GBW.cityOf(n.home)) {
           targetLoc = W.npcs[pickR.id].loc;
           act = pickR.aff >= 30 ? `Visiting ${pickR.short}` : `Watching ${pickR.short}`;
         } else {
@@ -1048,7 +1090,7 @@ function tickNPCs(W) {
     interactions++;
 
     // Case A: Compliance Patrol Arrest Sweep!
-    if ((a.id === 'gant' || a.id === 'linda') && b.heat >= 48 && b.faction !== 'corp') {
+    if ((a.id === 'gant' || a.id === 'linda') && b.heat >= 48 && b.faction !== 'corp' && !b.asleep) {
       const caught = simRng(W) < (W.district.lockdownDays > 0 ? 0.65 : 0.35);
       if (caught) {
         b.jailedDays = 3;
@@ -1057,7 +1099,8 @@ function tickNPCs(W) {
         shiftRel(W, a.id, b.id, -22, -18);
         W.district.unrest = simClamp(W.district.unrest + 5, 0, 100);
         shiftFactionInfluence(W, 'corp', 2);
-        pushWire(W, `${a.short} arrested ${b.short} in ${_LOC_MAP[lid].short} for contraband violations!`, 'corp', lid);
+        pushWire(W, `${a.short} walked ${b.short} up to Spire holding from ${_LOC_MAP[lid].short}.`, 'corp', lid);
+        GBD.story(W, 'arrest', a.id, b.id, { loc: lid });
         pushRumor(W, `${a.short} hauled ${b.short} up to Spire holding.`, b.id, -1, 'corp', [a.id, b.id], W.player.loc === lid);
         continue;
       }
@@ -1076,13 +1119,14 @@ function tickNPCs(W) {
         shiftRel(W, a.id, b.id, -16, -12);
         a.activity = `Shook down ${b.short}`;
         b.activity = `Bruised after clashing with ${a.short}`;
-        pushWire(W, `${a.short} cornered ${b.short} in ${_LOC_MAP[lid].short} and took ${loot} Cr!`, 'crime', lid);
+        pushWire(W, `${a.short} cornered ${b.short} at ${_LOC_MAP[lid].short} and walked off with ${loot} Cr.`, 'crime', lid);
+        GBD.story(W, 'brawl', a.id, b.id, { loc: lid });
         pushRumor(W, `${a.short} roughed up ${b.short} in ${_LOC_MAP[lid].short}.`, a.id, -1, 'crime', [a.id, b.id], W.player.loc === lid);
       } else {
         a.stress = simClamp(a.stress + 12, 0, 100);
         b.morale = simClamp(b.morale + 10, 0, 100);
         shiftRel(W, a.id, b.id, -12, -8);
-        pushWire(W, `${b.short} fought off ${a.short}'s ambush in ${_LOC_MAP[lid].short}!`, 'life', lid);
+        pushWire(W, `${b.short} didn't let ${a.short} take anything at ${_LOC_MAP[lid].short}. Good for ${b.short}.`, 'life', lid);
       }
       continue;
     }
@@ -1093,17 +1137,19 @@ function tickNPCs(W) {
       b.credits += 50;
       b.stress = simClamp(b.stress - 12, 0, 100);
       shiftRel(W, a.id, b.id, 10, 12);
-      pushWire(W, `${a.short} fronted ${b.short} 50 Cr to cover capsule rent.`, 'life', lid);
+      pushWire(W, `${a.short} spotted ${b.short} 50 Cr for rent.`, 'life', lid);
+      GBD.story(W, 'loan', a.id, b.id);
       continue;
     }
 
     // Case D: Faction Recruitment / Ideological Shift!
-    if (a.faction !== b.faction && rel.aff >= 42 && (a.id === 'sera' || a.id === 'linda' || a.id === 'vex' || a.id === 'kuroda' || a.id === 'null') && (b.id === 'mina' || b.id === 'carl' || b.id === 'hector' || b.id === 'gant') && simRng(W) < 0.14) {
+    if (a.faction !== b.faction && rel.aff >= 42 && (a.id === 'sera' || a.id === 'linda' || a.id === 'vex' || a.id === 'kuroda' || a.id === 'null') && (b.id === 'mina' || b.id === 'carl' || b.id === 'hector' || b.id === 'gant' || b.id === 'rosa' || b.id === 'dez') && simRng(W) < 0.14) {
       const oldFac = b.faction;
       b.faction = a.faction;
       shiftFactionInfluence(W, a.faction, 3);
       shiftRel(W, a.id, b.id, 14, 15, 'ALLY');
-      pushWire(W, `SHIFT: ${a.short} convinced ${b.short} to defect from ${_FACTIONS[oldFac].short} to ${_FACTIONS[a.faction].short}!`, a.faction, lid);
+      pushWire(W, `${b.short} is with the ${_FACTIONS[a.faction].short} now, not the ${_FACTIONS[oldFac].short}. ${a.short} talked them into it.`, a.faction, lid);
+      GBD.story(W, 'defect', a.id, b.id, { f: a.faction });
       pushRumor(W, `${b.short} switched sides and joined ${_FACTIONS[a.faction].name}!`, b.id, 1, a.faction, [a.id, b.id], W.player.loc === lid);
       continue;
     }
@@ -1113,7 +1159,8 @@ function tickNPCs(W) {
       shiftRel(W, a.id, b.id, 12, 14, 'LOVER');
       a.morale = simClamp(a.morale + 18, 0, 100);
       b.morale = simClamp(b.morale + 18, 0, 100);
-      pushWire(W, `ROMANCE: ${a.short} and ${b.short} were spotted together under the ${_LOC_MAP[lid].short} lanterns.`, 'romance', lid);
+      pushWire(W, `${a.short} and ${b.short} were seen together under the ${_LOC_MAP[lid].short} lights. Like, together together.`, 'romance', lid);
+      GBD.story(W, 'romance', a.id, b.id);
       pushRumor(W, `Word is ${a.short} and ${b.short} are secretly seeing each other.`, a.id, 1, a.faction, [a.id, b.id], W.player.loc === lid);
       continue;
     }
@@ -1134,45 +1181,52 @@ function tickNPCs(W) {
 
   // 3. Autonomous NPC Ambition Completion Milestones!
   for (const n of all) {
-    if (n.ambitionProg >= 100 && n.jailedDays === 0) {
+    if (n.ambitionProg >= 100 && n.jailedDays === 0 && !GBD.isFixed(n)) {
       n.ambitionProg = 15;
       n.ambitionDone = true;
       n.ambitionCount++;
       const def = _CITIZEN_MAP[n.id];
       shiftFactionInfluence(W, n.faction, 5);
+      GBD.story(W, 'milestone', n.id, null, { t: def.ambition.title });
       if (n.id === 'kiki') {
         W.district.rationSupply = simClamp(W.district.rationSupply + 18, 10, 100);
         n.credits += 180;
-        pushWire(W, `MILESTONE: Kiki Baja smashed a fresh Taco-Hut convoy through the Sluice! Rations surge.`, 'crime', 'baja');
-        pushRumor(W, 'Kiki Baja flooded the Undercity with cheap Gorditas and Baja Blast!', 'kiki', 1, 'crime', ['kiki', 'tama', 'carl'], true);
+        pushWire(W, `Kiki got a whole convoy through the Sluice. There are gorditas in places that haven't had gorditas in years.`, 'crime', 'baja');
+        pushRumor(W, 'Kiki flooded the Undercity with gorditas. Like, flooded.', 'kiki', 1, 'crime', ['kiki', 'tama', 'carl'], true);
       } else if (n.id === 'linda') {
         W.district.podQuota = simClamp(W.district.podQuota + 14, 0, 100);
         W.district.lockdownDays = Math.max(W.district.lockdownDays, 3);
-        pushWire(W, `MILESTONE: Commissioner Linda-09 imposed a 3-day Compliance Lockdown & raised Pod Quotas!`, 'corp', 'spire');
-        pushRumor(W, 'Linda-09 ordered riot sweeps across the Buried Mall.', 'linda', -1, 'corp', ['linda', 'gant', 'hector'], true);
+        pushWire(W, `Linda-09 locked the district down for three days and raised the pod quota. The memo says "for everyone's comfort."`, 'corp', 'spire');
+        pushRumor(W, 'Linda-09 ordered sweeps through the Buried Mall.', 'linda', -1, 'corp', ['linda', 'gant', 'hector'], true);
       } else if (n.id === 'kuroda') {
         W.district.unrest = simClamp(W.district.unrest + 14, 0, 100);
         W.district.rationSupply = simClamp(W.district.rationSupply - 10, 10, 100);
-        pushWire(W, `MILESTONE: Foreman Kuroda pulled a Foundry slow-down strike demanding living wages!`, 'union', 'foundry');
-        pushRumor(W, 'Kuroda halted the Foundry canning belt until GateBox negotiates.', 'kuroda', 1, 'union', ['kuroda', 'mina', 'tama'], true);
+        pushWire(W, `Kuroda stopped the Foundry belt. The whole line sat down. Nothing gets canned until somebody upstairs comes down and talks.`, 'union', 'foundry');
+        pushRumor(W, 'Kuroda shut the canning belt off until GateBox comes to the table.', 'kuroda', 1, 'union', ['kuroda', 'mina', 'tama'], true);
       } else if (n.id === 'sera' || n.id === 'face') {
         W.district.unrest = simClamp(W.district.unrest + 15, 0, 100);
         W.district.podQuota = simClamp(W.district.podQuota - 10, 0, 100);
-        pushWire(W, `MILESTONE: ${n.short} hijacked the Spire loudspeakers with an uncensored Free-Sump broadcast!`, 'rebel', 'vault');
-        pushRumor(W, `${n.short}'s pirate broadcast woke up half of District 09!`, n.id, 1, 'rebel', ['sera', 'face', 'ghost'], true);
+        pushWire(W, `${n.short} got onto the Spire loudspeakers for eleven minutes. Half the district heard it. The other half heard about it.`, 'rebel', 'vault');
+        pushRumor(W, `${n.short}'s broadcast woke up half of District 09.`, n.id, 1, 'rebel', ['sera', 'face', 'ghost'], true);
       } else if (n.id === 'vex') {
         n.credits += 220;
         W.district.locState.mall.priceMod = 1.15;
-        pushWire(W, `MILESTONE: Vex's Rust-Claws seized toll rights on the Buried Mall escalators!`, 'crime', 'mall');
-        pushRumor(W, 'Vex is charging every stall in the Buried Mall extra protection money.', 'vex', -1, 'crime', ['vex', 'tama', 'gant'], true);
+        pushWire(W, `Vex's Rust-Claws are charging a toll on the Buried Mall escalators. The escalators don't work. The toll does.`, 'crime', 'mall');
+        pushRumor(W, 'Vex is charging every stall in the Buried Mall extra. For "protection."', 'vex', -1, 'crime', ['vex', 'tama', 'gant'], true);
       } else if (n.id === 'null' || n.id === 'ghost') {
         const d = n.id === 'null' ? 16 : -14;
         W.district.riftLevel = simClamp(W.district.riftLevel + d, 0, 100);
-        pushWire(W, `MILESTONE: ${n.short} ${n.id === 'null' ? 'pried open a crimson tremor in' : 're-stabilized the chalk geometry of'} the Red Conduit!`, 'occult', 'vault');
+        pushWire(W, n.id === 'null' ? 'Null opened the crack in the Vault a little wider. He says it listens better now.' : 'Ghost re-chalked the whole Vault floor. The crack is quieter. He wants you to know it was hard.', 'occult', 'vault');
+      } else if (n.id === 'rosa') {
+        W.district.rationSupply = simClamp(W.district.rationSupply + 6, 10, 100);
+        pushWire(W, `Rosa's dish with no name sold out before noon. Nobody can say what's in it. Everybody went back.`, 'union', 'mall');
+      } else if (n.id === 'dez') {
+        n.asleep = false;
+        pushWire(W, `Dez got somebody at the Spire to stamp Form 9-A. He's awake on paper now. He framed the receipt.`, 'rebel', 'spire');
       } else {
         n.credits += 120;
         n.morale = simClamp(n.morale + 20, 0, 100);
-        pushWire(W, `MILESTONE: ${n.name} achieved "${def.ambition.title}"!`, n.faction, n.loc);
+        pushWire(W, `${n.short} did it: "${def.ambition.title}." Good for ${n.short}.`, n.faction, n.loc);
       }
     }
   }
@@ -1191,7 +1245,7 @@ function endOfDaySettlement(W) {
     p.stress = simClamp(p.stress + 6, 0, 100);
     if (p.jailedDays === 0) {
       p.loc = 'tenement';
-      pushWire(W, 'Released from Spire holding back to the Capsule Stacks.', 'corp');
+      pushWire(W, 'They let you out of holding. You walk home the long way.', 'corp');
     }
   }
   if (W.district.lockdownDays > 0) W.district.lockdownDays--;
@@ -1226,7 +1280,9 @@ function endOfDaySettlement(W) {
     if (p.credits >= rent) {
       p.credits -= rent;
       p.missedRentWeeks = 0;
-      pushWire(W, `WEEKLY RENT PAID: -${rent} Cr for ${h.name}.`, 'system');
+      pushWire(W, `Rent paid: ${rent} Cr for ${h.name}.`, 'system');
+    } else if (GBD.rentHook(W, rent)) {
+      p.credits = 0;
     } else {
       const shortfall = rent - p.credits;
       p.credits = 0;
@@ -1234,7 +1290,7 @@ function endOfDaySettlement(W) {
       p.missedRentWeeks++;
       p.stress = simClamp(p.stress + 14, 0, 100);
       p.compliance = simClamp(p.compliance - 6, 0, 100);
-      pushWire(W, `RENT MISSED! Short ${shortfall} Cr (+15 late fee added to Debt: ${p.debt} Cr).`, 'crime');
+      pushWire(W, `You missed rent by ${shortfall} Cr. Late fee went on the debt. It's ${p.debt} Cr now.`, 'crime');
     }
     if (p.debt > 0) {
       const interest = Math.max(5, Math.round(p.debt * 0.08));
@@ -1250,177 +1306,157 @@ function endOfDaySettlement(W) {
     p.credits -= fee;
     if (fee < 55) p.debt += (55 - fee);
     p.loc = 'clinic';
-    pushWire(W, `BURNOUT COLLAPSE! Dr. Marrow patched you up (-${fee} Cr). Rest before Spire pods claim you!`, 'crime', 'clinic');
+    pushWire(W, `You hit the floor. Marrow patched you up and charged ${fee} Cr. Rest, man. Before the pods decide for you.`, 'crime', 'clinic');
   }
+  GBD.endOfDay(W);
+  GBW.endOfDay(W);
 }
 
-// ---- Emergent AI Story Director (synthesizes unscripted drama from live sim state!) ----
+// ---- Story director: picks what happens next from the live sim ----
 function rollEmergentEvent(W) {
-  if (W.pendingEvent || W.pendingCombat || W.player.jailedDays > 0) return null;
+  if (W.pendingEvent || W.pendingCombat || W.player.jailedDays > 0 || W.player.ended) return null;
   const p = W.player;
-  const here = citizensAt(W, p.loc);
+  const here = citizensAt(W, p.loc).filter(n => !GBD.isFixed(n));
 
-  // Priority 1: Foreclosure / Sedation Crisis (Bad Ending risk if deeply indebted & stressed!)
+  // 1. Foreclosure (the quiet bad ending)
   if ((p.debt >= 520 && p.missedRentWeeks >= 3) || (p.stress >= 92 && p.debt >= 320)) {
     W.pendingEvent = {
-      id: 'ev_pod_collector', title: 'GATEBOX CARE FORECLOSURE', cg: 'bg_pods',
-      speaker: 'linda',
-      body: `Compliance attendants wait outside your door with a glowing sleeping-pod transfer voucher. Your debt sits at ${p.debt} Cr and your vitals show severe exhaustion. "Let GateBox take care of everything, ${p.name}."`,
+      id: 'ev_pod_collector', title: 'GATEBOX CARE: A TRANSFER VOUCHER', cg: 'bg_pods', speaker: 'linda',
+      body: `Two Care attendants are outside your door with a warm pod voucher and very kind faces. You owe ${p.debt} Cr. Linda-09 is on a little screen between them. "You don't have to keep doing this, ${p.name}. Let us take care of it."`,
       choices: [
-        { label: 'Resist & Run into the Alleys (+15 Heat, -15 HP)', effect: 'foreclose_run' },
-        { label: 'Pay Emergency 150 Cr Extension', reqCredits: 150, effect: 'foreclose_pay' },
-        { label: 'Surrender to the Middle Layer Pod (Ending)', effect: 'foreclose_pod' },
+        { label: 'Go out the fire chute.', effect: 'foreclose_run' },
+        { label: 'Pay for an extension.', reqCredits: 150, effect: 'foreclose_pay' },
+        { label: 'Go with them. (ENDING)', effect: 'foreclose_pod', care: 1 },
       ],
     };
     return W.pendingEvent;
   }
 
-  // Priority 2: Year-End Legacy Check (Day >= 336, if not yet in endless mode)
+  // 2. A whole year
   if (W.day >= _YEAR_DAYS && !p.ended && !p.endless) {
     const best = evaluateBestEnding(W);
     W.pendingEvent = {
-      id: 'ev_year_end', title: 'NEW YEAR 2040 — DISTRICT RECKONING', cg: best.cg,
-      speaker: 'face',
-      body: `A full year in District 09 has turned. Original Face's CRT flickers across the basement pipes as the 2040 shift siren wails. Your current legacy points to: ${best.title}. Seal your chronicle now, or keep living free in endless sandbox mode?`,
+      id: 'ev_year_end', title: 'NEW YEAR, 2040', cg: best.cg, speaker: 'face',
+      body: `A whole year. Face is on every screen in the Vault with a cardboard sign that says 2040, which he can't hold, so Ghost is holding it. The way your year adds up: ${best.title}. Close the book here, or keep living?`,
       choices: [
-        { label: `Seal Chronicle: ${best.title}`, effect: 'trigger_ending', endingId: best.id },
-        { label: 'Keep Living in Endless Sandbox Mode', effect: 'go_endless' },
+        { label: `Close the book: ${best.title}`, effect: 'trigger_ending', endingId: best.id },
+        { label: 'Keep living.', effect: 'go_endless' },
       ],
     };
     return W.pendingEvent;
   }
 
-  // Priority 3: District Flashpoint — Ration Riot!
-  if (W.district.unrest >= 68 && simRng(W) < 0.42) {
+  // 3. Mercy at home, then somebody's story
+  if (GBD.rollMercy(W)) return W.pendingEvent;
+  if (GBD.rollArc(W)) return W.pendingEvent;
+  if (GBW.rollFront(W)) return W.pendingEvent;
+  const c2 = GBW.inC2(W);
+
+  // 4. Ration riot
+  if (!c2 && W.district.unrest >= 68 && simRng(W) < 0.42) {
     const rebel = W.npcs.sera.jailedDays === 0 ? W.npcs.sera : W.npcs.kuroda;
     W.pendingEvent = {
-      id: 'ev_riot', title: 'EMERGENT FLASHPOINT: BURIED MALL RIOT', cg: 'cg_riot',
-      speaker: rebel.id, speaker2: 'gant',
-      body: `Unrest hit ${W.district.unrest}%! Barrel fires roar beneath the Buried Mall escalators as ${rebel.name}'s workers lock shields against Officer Gant's riot line while sparks rain from overhead conduits.`,
+      id: 'ev_riot', title: 'THE MALL GOT LOUD', cg: 'cg_riot', speaker: rebel.id, speaker2: 'gant',
+      body: `Barrel fires under the escalators. ${rebel.short}'s people are locking shields, and Gant's line is coming down the ramp in no particular hurry. Somebody is throwing ration tins. They're full, which is the scary part.`,
       choices: [
-        { label: `Stand behind ${rebel.short}'s Barricade (+14 Rebel, +12 Heat)`, effect: 'riot_rebel', a: rebel.id },
-        { label: 'Help Officer Gant Restore Order (+14 Corp, +85 Cr)', effect: 'riot_corp' },
-        { label: 'Loot Cracked Corporate Crates (+140 Cr, +10 Sin, +12 Heat)', effect: 'riot_loot' },
-        { label: 'Pull Wounded Neighbors to Safety (+12 Union, +8 Aff Tama)', effect: 'riot_help' },
+        { label: `Stand with ${rebel.short}.`, effect: 'riot_rebel', a: rebel.id },
+        { label: 'Help Gant clear the floor.', effect: 'riot_corp', care: 1 },
+        { label: 'Grab what fell off the crates.', effect: 'riot_loot' },
+        { label: 'Get people out of the smoke.', effect: 'riot_help' },
       ],
     };
     return W.pendingEvent;
   }
 
-  // Priority 4: High-Heat Compliance Ambush!
-  if ((p.heat >= 48 || (hasContraband(W) && W.district.lockdownDays > 0)) && p.loc !== 'tenement' && simRng(W) < 0.36) {
+  // 5. Compliance sweep (WANTED makes it likelier and pricier)
+  const wanted = p.heat >= 70;
+  if (!c2 && (p.heat >= 48 || (hasContraband(W) && W.district.lockdownDays > 0)) && p.loc !== GBD.homeLoc(W) && simRng(W) < (wanted ? 0.55 : 0.36) + GBW.sweepAdd(W)) {
     const cop = W.npcs.gant.jailedDays === 0 ? W.npcs.gant : W.npcs.hector;
     W.pendingEvent = {
-      id: 'ev_sweep', title: 'COMPLIANCE PATROL SWEEP', cg: 'bg_spire',
-      speaker: cop.id,
-      body: `Halogen beams pin you against a dripping girder. ${cop.name} steps through the steam scanning your resident chip. "Street Heat ${p.heat}. Empty your pockets or come quietly to Spire holding."`,
+      id: 'ev_sweep', title: wanted ? 'WANTED: COMPLIANCE SWEEP' : 'COMPLIANCE SWEEP', cg: 'bg_spire', speaker: cop.id,
+      body: `A light pins you against a wet girder. ${cop.short} steps through the steam with a scanner. It beeps the bad beep. "Pockets. Or we can do this upstairs."`,
       choices: [
-        { label: 'Slip a 75 Cr Bribe (-20 Heat)', reqCredits: 75, effect: 'sweep_bribe', a: cop.id },
-        { label: 'Talk Your Way Out (Charm/Compliance Check)', effect: 'sweep_talk', a: cop.id },
-        { label: 'Fight Through the Patrol! (Skirmish)', effect: 'sweep_fight', a: cop.id },
-        { label: 'Submit to 2 Days Holding (-30 Heat, -45 Cr fine)', effect: 'sweep_jail', a: cop.id },
+        { label: 'Slip them something.', reqCredits: wanted ? 150 : 75, effect: 'sweep_bribe', a: cop.id },
+        { label: 'Talk your way out.', effect: 'sweep_talk', a: cop.id },
+        { label: 'Run for it.', effect: 'sweep_fight', a: cop.id },
+        { label: 'Go quietly.', effect: 'sweep_jail', a: cop.id, care: 1 },
       ],
     };
     return W.pendingEvent;
   }
 
-  // Priority 5: Emergent Overheard Street Clash between 2 REAL NPCs at your location!
-  if (here.length >= 2 && simRng(W) < 0.34) {
-    // Prefer a pair with strong rivalry or tension
-    let pair = null;
-    for (let i = 0; i < here.length && !pair; i++) {
-      for (let j = i + 1; j < here.length && !pair; j++) {
-        const r = getRel(W, here[i].id, here[j].id);
-        if (r.aff <= -25) pair = [here[i], here[j]];
-      }
-    }
-    if (pair) {
-      const [a, b] = pair;
-      W.pendingEvent = {
-        id: 'ev_clash', title: `STREET DRAMA: ${a.short.toUpperCase()} vs ${b.short.toUpperCase()}`, cg: 'cg_alley',
-        speaker: a.id, speaker2: b.id,
-        body: `Sparks fly in ${_LOC_MAP[p.loc].name}! ${a.name} (${_FACTIONS[a.faction].short}) has ${b.name} (${_FACTIONS[b.faction].short}) backed against a rusted bulkhead over unpaid favors and turf.`,
-        choices: [
-          { label: `Back ${a.short} (+15 Aff ${a.short}, -14 Aff ${b.short})`, effect: 'clash_back', a: a.id, b: b.id },
-          { label: `Defend ${b.short} (+15 Aff ${b.short}, -14 Aff ${a.short})`, effect: 'clash_back', a: b.id, b: a.id },
-          { label: 'Mediate a Truce (Wit/Charm Check, +10 Both)', effect: 'clash_mediate', a: a.id, b: b.id },
-          { label: 'Slip Past in the Steam (Stay Neutral)', effect: 'noop' },
-        ],
-      };
-      return W.pendingEvent;
-    }
-  }
+  // 6. Something you walk in on
+  if (GBD.rollWitness(W)) return W.pendingEvent;
 
-  // Priority 6: Rival Confrontation!
+  // 7. Somebody who hasn't forgotten
   const rivalHere = here.find(n => n.pRel.aff <= -42 && n.id !== 'face');
   if (rivalHere && simRng(W) < 0.35) {
     W.pendingEvent = {
-      id: 'ev_rival', title: `GUTTER AMBUSH: ${rivalHere.name.toUpperCase()}`, cg: 'cg_alley',
-      speaker: rivalHere.id,
-      body: `${rivalHere.name} steps out from behind a venting coolant pipe, blocking your exit. "You thought I forgot what you pulled? Pay up or bleed right here."`,
+      id: 'ev_rival', title: `${rivalHere.short.toUpperCase()} REMEMBERS`, cg: 'cg_alley', speaker: rivalHere.id,
+      body: `${rivalHere.short} is waiting by the coolant pipe like they've been there a while. "You thought I forgot what you did. I didn't forget."`,
       choices: [
-        { label: 'Stand Your Ground & Fight! (Skirmish)', effect: 'rival_fight', a: rivalHere.id },
-        { label: 'Pay 80 Cr Blood-Money (+16 Aff)', reqCredits: 80, effect: 'rival_pay', a: rivalHere.id },
-        { label: 'Intimidate or Smooth-Talk Out', effect: 'rival_talk', a: rivalHere.id },
+        { label: 'Fight.', effect: 'rival_fight', a: rivalHere.id },
+        { label: 'Pay them off.', reqCredits: 80, effect: 'rival_pay', a: rivalHere.id, care: 1 },
+        { label: 'Stare them down.', effect: 'rival_talk', a: rivalHere.id },
       ],
     };
     return W.pendingEvent;
   }
 
-  // Priority 7: Desperate Neighbor / Opportunity Pitch (emerges from real NPC debt or high affinity!)
-  const brokeHere = here.find(n => (n.credits < 60 || n.debt >= 55) && n.pRel.aff >= 5);
+  // 8. A neighbor comes up short
+  const brokeHere = here.find(n => (n.credits < 60 || n.debt >= 55) && n.pRel.aff >= 5 && !n.asleep);
   if (brokeHere && simRng(W) < 0.28) {
     W.pendingEvent = {
-      id: 'ev_plea', title: `${brokeHere.short.toUpperCase()}'S LATE-NIGHT PLEA`, cg: _LOC_MAP[p.loc].bg,
-      speaker: brokeHere.id,
-      body: `${brokeHere.name} catches your sleeve in the dim lamp-glow. "Rent hit hard — I'm down to ${brokeHere.credits} Cr with ${brokeHere.debt} Cr hanging over me. Spot me 60 credits till next week?"`,
+      id: 'ev_plea', title: `${brokeHere.short.toUpperCase()} IS SHORT`, cg: _LOC_MAP[p.loc].bg, speaker: brokeHere.id,
+      body: `${brokeHere.short} catches your sleeve under the lamp. "Rent came. I came up short. I hate asking. I'm asking. Sixty, till next week?"`,
       choices: [
-        { label: 'Lend 60 Cr (+18 Aff, +20 Trust, Repays 75 Cr)', reqCredits: 60, effect: 'plea_lend', a: brokeHere.id },
-        { label: 'Gift 60 Cr Free (+26 Aff, +10 Union)', reqCredits: 60, effect: 'plea_gift', a: brokeHere.id },
-        { label: 'Offer Them a Shady Cut (+60 Cr Both, +8 Heat)', effect: 'plea_hustle', a: brokeHere.id },
-        { label: 'Sorry, Tight on Cash Myself (-5 Aff)', effect: 'plea_refuse', a: brokeHere.id },
+        { label: 'Lend it.', reqCredits: 60, effect: 'plea_lend', a: brokeHere.id },
+        { label: 'Just give it to them.', reqCredits: 60, effect: 'plea_gift', a: brokeHere.id },
+        { label: 'Cut them in on something shady.', effect: 'plea_hustle', a: brokeHere.id },
+        { label: 'Sorry. I can\'t.', effect: 'plea_refuse', a: brokeHere.id, care: 1 },
       ],
     };
     return W.pendingEvent;
   }
 
-  // Priority 8: Midnight Smuggler Heist / Spire Opportunity / Pod Glitch
+  // 9. The other hustler, then the deck
+  if (GBW.rollRival(W)) return W.pendingEvent;
+  if (simRng(W) < 0.15 && GBW.rollCard(W)) return W.pendingEvent;
+
+  // 10. The odd night
   if (simRng(W) < 0.16) {
     if (W.district.riftLevel >= 36 && (p.loc === 'vault' || p.loc === 'pods')) {
       W.pendingEvent = {
-        id: 'ev_rift', title: 'RED-CONDUIT HARMONIC SURGE', cg: 'cg_awakening',
-        speaker: 'ghost', speaker2: 'null',
-        body: `Crimson static ripples across the wet concrete as the Red Curse bleeds upward into the Middle Layer pod lines. Spooky Ghost chalks frantic equations while Brother Null listens raptly.`,
+        id: 'ev_rift', title: 'THE CRACK GOES RED', cg: 'cg_awakening', speaker: 'ghost', speaker2: 'null',
+        body: `The crack in the Vault wall goes red. Not glowing, exactly. More like blushing. Ghost is chalking fast. Null has his ear on the floor and his eyes closed.`,
         choices: [
-          { label: 'Stabilize Chalk Grid with Ghost (+12 Occult, +10 Ghost)', effect: 'rift_seal' },
-          { label: 'Tap the Surge to Wake Two Sleepers (+14 Rebel, -8 PodQuota)', effect: 'rift_wake' },
-          { label: 'Harvest Spliced Pod-Data (+130 Cr, +10 Heat, +8 Null)', effect: 'rift_harvest' },
+          { label: 'Help Ghost close it.', effect: 'rift_seal', care: 1 },
+          { label: 'Use it to wake two sleepers.', effect: 'rift_wake' },
+          { label: 'Skim what leaks out.', effect: 'rift_harvest' },
         ],
       };
       return W.pendingEvent;
     }
     if (p.rep.corp >= 28 && p.compliance >= 55 && p.loc === 'spire') {
       W.pendingEvent = {
-        id: 'ev_corp_pitch', title: 'SPIRE EXECUTIVE BRIEFING', cg: 'cg_boardroom',
-        speaker: 'linda',
-        body: `Commissioner Linda-09 summons you behind the obsidian glass. "District 09 is noisy, ${p.name}. Give me the names of two active smugglers and your corporate dossier moves to the Executive Fast-Track."`,
+        id: 'ev_corp_pitch', title: 'BEHIND THE GLASS', cg: 'cg_boardroom', speaker: 'linda',
+        body: `Linda-09 has you up behind the glass. "I'll be direct. Two names from the Sluice, and your file goes to a different drawer. A nicer drawer. It's fine if you need a second."`,
         choices: [
-          { label: 'Sell Out the Sluice Network (+160 Cr, +16 Corp, -18 Crime)', effect: 'corp_snitch' },
-          { label: 'Negotiate a Fair-Ration Pilot (+10 Corp, +10 Union, +80 Cr)', effect: 'corp_deal' },
-          { label: 'Decline Politely (+8 Nerve, +6 Rebel)', effect: 'corp_refuse' },
+          { label: 'Give her the names.', effect: 'corp_snitch', care: 1 },
+          { label: 'Offer her something better.', effect: 'corp_deal' },
+          { label: 'Say no, politely.', effect: 'corp_refuse' },
         ],
       };
       return W.pendingEvent;
     }
     if (p.loc === 'baja' && W.npcs.kiki.jailedDays === 0) {
       W.pendingEvent = {
-        id: 'ev_convoy', title: 'MIDNIGHT TACO-HUT CONVOY', cg: 'cg_heist',
-        speaker: 'kiki',
-        body: `Headlights slice the fog outside the blast doors! Kiki Baja's armored van skids into the Sluice steaming with hot Gordita crates and Baja Blast drums — with Spire interceptor sirens distant behind her.`,
+        id: 'ev_convoy', title: 'KIKI\'S VAN', cg: 'cg_heist', speaker: 'kiki',
+        body: `Headlights through the fog. Kiki's van fishtails into the Sluice with the back doors already open, crates steaming. Sirens somewhere behind her. Not close. Yet.`,
         choices: [
-          { label: 'Help Unload & Hide the Cargo (+110 Cr, +12 Kiki, +1 Gordita)', effect: 'convoy_help' },
-          { label: 'Buy Discount Hot Crates (-45 Cr -> 2 Gorditas + 1 VHS)', reqCredits: 45, effect: 'convoy_buy' },
-          { label: 'Tip Off Compliance Quietly (+120 Cr, +12 Corp, -25 Kiki)', effect: 'convoy_rat' },
+          { label: 'Help unload.', effect: 'convoy_help' },
+          { label: 'Buy some off the back.', reqCredits: 45, effect: 'convoy_buy' },
+          { label: 'Call it in.', effect: 'convoy_rat', care: 1 },
         ],
       };
       return W.pendingEvent;
@@ -1429,17 +1465,21 @@ function rollEmergentEvent(W) {
   return null;
 }
 
-function resolveEventChoice(W, choiceIdx) {
+function resolveEventChoice(W, choiceIdx, viaMercy = false) {
   const ev = W.pendingEvent;
   if (!ev) return { ok: false, msg: 'No active event.' };
+  if (ev.kind) return GBD.resolveScene(W, ev, choiceIdx, viaMercy);
   const ch = ev.choices[choiceIdx];
   if (!ch) return { ok: false, msg: 'Invalid choice.' };
+  const vis = GBD.visibleChoices(W, ev)[choiceIdx];
+  if (vis && vis.hidden && !viaMercy) return { ok: false, msg: 'Mercy filtered that one. Push back first.' };
   const p = W.player;
   const s = effStats(W);
   if (ch.reqCredits && p.credits < ch.reqCredits) return { ok: false, msg: `Need ${ch.reqCredits} Cr.` };
-
   W.pendingEvent = null;
-  let msg = 'Situation resolved.';
+  GBD.careAccount(W, ev, choiceIdx, viaMercy);
+  const nm = id => (W.npcs[id] ? W.npcs[id].short : id);
+  let msg = 'Okay.';
   let startCombat = null;
 
   switch (ch.effect) {
@@ -1447,25 +1487,25 @@ function resolveEventChoice(W, choiceIdx) {
       p.heat = simClamp(p.heat + 15, 0, 100);
       p.hp = Math.max(15, p.hp - 15);
       p.missedRentWeeks = 1;
-      msg = 'You bolted down the fire chute into the steam! (+15 Heat, -15 HP)';
+      msg = 'You go down the fire chute in your socks. They don\'t chase you. They don\'t have to. They have your address.';
       break;
     case 'foreclose_pay':
       p.credits -= 150;
       p.debt = Math.max(0, p.debt - 150);
       p.missedRentWeeks = 0;
-      msg = 'Paid 150 Cr emergency debt relief. Foreclosure halted.';
+      msg = 'You pay. The attendants smile, fold up the voucher, and say they\'ll see you soon. They mean it nicely.';
       break;
     case 'foreclose_pod':
       sealEnding(W, 'pod_sedated');
-      msg = 'You stepped into the warm chrysalis pod.';
+      msg = 'The pod is warm. It smells like a clean towel.';
       break;
     case 'trigger_ending':
       sealEnding(W, ch.endingId);
-      msg = `Chronicle sealed: ${_ENDING_MAP[ch.endingId].title}`;
+      msg = `The book closes: ${_ENDING_MAP[ch.endingId].title}`;
       break;
     case 'go_endless':
       p.endless = true;
-      msg = 'Entered Endless Sandbox Mode — live as long as you wish in District 09!';
+      msg = 'Okay. Another year, then. Face takes the sign down. Ghost keeps it.';
       break;
     case 'riot_rebel':
       p.rep.rebel = simClamp(p.rep.rebel + 14, -100, 100);
@@ -1474,7 +1514,8 @@ function resolveEventChoice(W, choiceIdx) {
       shiftPlayerRel(W, ch.a, 16, 12);
       shiftFactionInfluence(W, 'rebel', 6);
       W.district.unrest = simClamp(W.district.unrest - 18, 10, 100);
-      msg = 'You held the Mall barricade beside the workers! Rebel influence surged.';
+      GBD.story(W, 'riot');
+      msg = `You hold the line next to ${nm(ch.a)} until Gant's people get bored and go home. That counts as winning down here.`;
       break;
     case 'riot_corp':
       p.rep.corp = simClamp(p.rep.corp + 14, -100, 100);
@@ -1485,7 +1526,8 @@ function resolveEventChoice(W, choiceIdx) {
       shiftPlayerRel(W, 'linda', 12, 10);
       shiftFactionInfluence(W, 'corp', 6);
       W.district.unrest = simClamp(W.district.unrest - 26, 5, 100);
-      msg = 'Helped Officer Gant disperse the riot (+85 Cr, +14 Corp).';
+      GBD.story(W, 'riot');
+      msg = 'You help Gant clear the floor. He pays you out of an envelope. People you know watch you take it.';
       break;
     case 'riot_loot':
       p.credits += 140;
@@ -1493,79 +1535,63 @@ function resolveEventChoice(W, choiceIdx) {
       p.heat = simClamp(p.heat + 12, 0, 100);
       p.rep.crime = simClamp(p.rep.crime + 10, -100, 100);
       W.district.unrest = simClamp(W.district.unrest - 12, 10, 100);
-      msg = 'Cracked corporate ration lockboxes in the smoke (+140 Cr, +10 Sin).';
+      GBD.story(W, 'riot');
+      msg = 'You crack a Spire lockbox in the smoke. Nobody sees. Somebody always sees.';
       break;
     case 'riot_help':
       p.rep.union = simClamp(p.rep.union + 12, -100, 100);
       shiftPlayerRel(W, 'tama', 10, 10);
       shiftPlayerRel(W, 'mina', 10, 10);
       W.district.unrest = simClamp(W.district.unrest - 16, 10, 100);
-      msg = 'Pulled choked neighbors into Tama\'s back room (+12 Guild).';
+      GBD.deed(W, 'mercy');
+      GBD.story(W, 'riot');
+      msg = 'You drag people into Tama\'s back room until there\'s no more room. Tama starts handing out tea like it\'s a regular Tuesday.';
       break;
     case 'sweep_bribe':
-      p.credits -= 75;
-      W.npcs[ch.a].credits += 75;
+      p.credits -= ch.reqCredits;
+      W.npcs[ch.a].credits += ch.reqCredits;
       p.heat = simClamp(p.heat - 20, 0, 100);
-      msg = `${W.npcs[ch.a].short} pocketed 75 Cr and lowered the scanner (-20 Heat).`;
+      msg = `${nm(ch.a)} pockets it and lowers the scanner. "I didn't see you. You're very hard to see."`;
       break;
     case 'sweep_talk':
       if (s.charm + p.compliance * 0.4 + simInt(W, 25) >= 48) {
         p.heat = simClamp(p.heat - 10, 0, 100);
-        msg = 'Calm poise worked — the patrol waved you through (-10 Heat).';
+        msg = 'You talk about the weather. There is no weather down here. It works anyway.';
       } else {
         p.credits = Math.max(0, p.credits - 40);
         p.heat = simClamp(p.heat - 12, 0, 100);
-        msg = 'They didn\'t buy it: 40 Cr compliance fine issued.';
+        msg = 'They don\'t buy it. You get a fine and a printed receipt, which is somehow the worst part.';
       }
       break;
     case 'sweep_fight':
       startCombat = ch.a;
       p.heat = simClamp(p.heat + 15, 0, 100);
-      msg = `Resisted arrest! Combat with ${W.npcs[ch.a].name}!`;
+      msg = `You run. ${nm(ch.a)} is faster than they look.`;
       break;
     case 'sweep_jail':
       p.credits = Math.max(0, p.credits - 45);
       p.heat = simClamp(p.heat - 30, 0, 100);
       p.jailedDays = 2;
       p.loc = 'spire';
-      msg = 'Spent 2 days in Spire holding (-45 Cr fine, -30 Heat).';
-      break;
-    case 'clash_back':
-      shiftPlayerRel(W, ch.a, 15, 12);
-      shiftPlayerRel(W, ch.b, -14, -10);
-      shiftRel(W, ch.a, ch.b, -10, -8);
-      p.rep[W.npcs[ch.a].faction] = simClamp((p.rep[W.npcs[ch.a].faction] || 0) + 5, -100, 100);
-      msg = `You sided with ${W.npcs[ch.a].short} against ${W.npcs[ch.b].short}!`;
-      break;
-    case 'clash_mediate':
-      if (s.charm + s.wit + simInt(W, 25) >= 44) {
-        shiftPlayerRel(W, ch.a, 10, 10);
-        shiftPlayerRel(W, ch.b, 10, 10);
-        shiftRel(W, ch.a, ch.b, 18, 12);
-        msg = `Masterful mediation! ${W.npcs[ch.a].short} and ${W.npcs[ch.b].short} cooled off.`;
-      } else {
-        shiftPlayerRel(W, ch.a, -5, -4);
-        shiftPlayerRel(W, ch.b, -5, -4);
-        msg = 'Neither listened — both stormed off muttering at you.';
-      }
+      msg = 'Two days in holding. The cots are clean. Mostly.';
       break;
     case 'rival_fight':
       startCombat = ch.a;
-      msg = `You squared up against ${W.npcs[ch.a].name}!`;
+      msg = `Okay. You and ${nm(ch.a)}. Right here.`;
       break;
     case 'rival_pay':
       p.credits -= 80;
       W.npcs[ch.a].credits += 80;
       shiftPlayerRel(W, ch.a, 18, 8);
-      msg = `Paid 80 Cr to bury the hatchet with ${W.npcs[ch.a].short}.`;
+      msg = `${nm(ch.a)} counts it twice and walks off. Not friends. Not this, anymore.`;
       break;
     case 'rival_talk':
       if (s.nerve + s.charm + simInt(W, 25) >= W.npcs[ch.a].stats.nerve + 24) {
         shiftPlayerRel(W, ch.a, 8, 4, 12);
-        msg = `You stared ${W.npcs[ch.a].short} down until they backed off into the fog.`;
+        msg = `You don't blink. ${nm(ch.a)} does. They back off into the steam.`;
       } else {
         startCombat = ch.a;
-        msg = `${W.npcs[ch.a].short} laughed and lunged!`;
+        msg = `${nm(ch.a)} laughs at you, which is fair, and swings.`;
       }
       break;
     case 'plea_lend':
@@ -1574,7 +1600,8 @@ function resolveEventChoice(W, choiceIdx) {
       W.npcs[ch.a].debt = Math.max(0, W.npcs[ch.a].debt - 40);
       W.npcs[ch.a].pRel.owedToPlayer += 75;
       shiftPlayerRel(W, ch.a, 18, 20);
-      msg = `Lent 60 Cr to ${W.npcs[ch.a].short} (+18 Aff, +20 Trust).`;
+      GBD.story(W, 'loan', p.name, ch.a);
+      msg = `${nm(ch.a)} takes it with both hands. "Next week. With extra. I'll write it down so I can't pretend."`;
       break;
     case 'plea_gift':
       p.credits -= 60;
@@ -1582,7 +1609,8 @@ function resolveEventChoice(W, choiceIdx) {
       W.npcs[ch.a].debt = Math.max(0, W.npcs[ch.a].debt - 50);
       shiftPlayerRel(W, ch.a, 26, 22);
       p.rep.union = simClamp(p.rep.union + 10, -100, 100);
-      msg = `Gifted 60 Cr free to ${W.npcs[ch.a].short}! They won't forget this.`;
+      GBD.deed(W, 'mercy');
+      msg = `"It's not a loan," you say. ${nm(ch.a)} doesn't say anything for a while. That's the thank you.`;
       break;
     case 'plea_hustle':
       p.credits += 60;
@@ -1590,31 +1618,31 @@ function resolveEventChoice(W, choiceIdx) {
       p.heat = simClamp(p.heat + 8, 0, 100);
       p.rep.crime = simClamp(p.rep.crime + 6, -100, 100);
       shiftPlayerRel(W, ch.a, 12, 10);
-      msg = `You and ${W.npcs[ch.a].short} pulled a fast salvage flip (+60 Cr each, +8 Heat).`;
+      msg = `You and ${nm(ch.a)} flip a crate of salvage that wasn't exactly yours. Rent's paid. Both of you.`;
       break;
     case 'plea_refuse':
       shiftPlayerRel(W, ch.a, -5, -4);
-      msg = `${W.npcs[ch.a].short} nodded grimly and walked back into the rain.`;
+      msg = `${nm(ch.a)} nods like they expected it, and walks back out into the drip.`;
       break;
     case 'rift_seal':
       W.district.riftLevel = simClamp(W.district.riftLevel - 16, 0, 100);
       p.rep.occult = simClamp(p.rep.occult + 12, -100, 100);
       p.stats.wit = simClamp(p.stats.wit + 3, 0, 100);
       shiftPlayerRel(W, 'ghost', 12, 12);
-      msg = 'Sealed the harmonic crack beside Spooky Ghost (+12 Conduit, +3 Wit).';
+      msg = 'You hold the chalk while Ghost does the math. It closes. He wants you to tell everyone how calm he was.';
       break;
     case 'rift_wake':
       W.district.podQuota = simClamp(W.district.podQuota - 8, 0, 100);
       p.rep.rebel = simClamp(p.rep.rebel + 14, -100, 100);
       p.heat = simClamp(p.heat + 8, 0, 100);
       shiftPlayerRel(W, 'sera', 10, 10);
-      msg = 'Rode the surge to pop two Middle Layer pods awake! (+14 Rebel)';
+      msg = 'Two pods on Tier 4 pop open. Two people sit up and ask what year it is. You tell them. They take it okay.';
       break;
     case 'rift_harvest':
       p.credits += 130;
       p.heat = simClamp(p.heat + 10, 0, 100);
       shiftPlayerRel(W, 'null', 10, 8);
-      msg = 'Siphoned stray neural-cycle tokens from the crimson arc (+130 Cr).';
+      msg = 'You catch what leaks out in a ration tin. Marrow will buy it. You don\'t ask what for.';
       break;
     case 'corp_snitch':
       p.credits += 160;
@@ -1623,20 +1651,21 @@ function resolveEventChoice(W, choiceIdx) {
       p.compliance = simClamp(p.compliance + 12, 0, 100);
       shiftPlayerRel(W, 'linda', 16, 12);
       shiftPlayerRel(W, 'kiki', -22, -20);
-      msg = 'Handed Linda-09 the Sluice manifests (+160 Cr, +16 Corp).';
+      GBD.deed(W, 'snitch');
+      msg = 'You give her two names. She writes them down in very neat handwriting. "Thank you. It\'s fine."';
       break;
     case 'corp_deal':
       p.credits += 80;
       p.rep.corp = simClamp(p.rep.corp + 10, -100, 100);
       p.rep.union = simClamp(p.rep.union + 10, -100, 100);
       W.district.rationSupply = simClamp(W.district.rationSupply + 10, 10, 100);
-      msg = 'Brokered a joint Guild-Spire ration charter (+80 Cr, +10 Corp/Guild).';
+      msg = 'You talk her into a ration pilot with the Guild instead. She says no twice and then says "fine." It\'s a yes.';
       break;
     case 'corp_refuse':
       p.stats.nerve = simClamp(p.stats.nerve + 3, 0, 100);
       p.rep.rebel = simClamp(p.rep.rebel + 6, -100, 100);
       shiftPlayerRel(W, 'linda', -6, -4);
-      msg = 'You kept your neighbors\' names to yourself and walked out.';
+      msg = 'You keep your neighbors\' names to yourself. She nods, like that was also useful.';
       break;
     case 'convoy_help':
       p.credits += 110;
@@ -1644,14 +1673,14 @@ function resolveEventChoice(W, choiceIdx) {
       p.heat = simClamp(p.heat + 8, 0, 100);
       p.rep.crime = simClamp(p.rep.crime + 10, -100, 100);
       shiftPlayerRel(W, 'kiki', 14, 14);
-      msg = 'Stashed the hot cargo in time! (+110 Cr, +1 Gordita & Baja, +14 Kiki)';
+      msg = 'You get the last crate under the tarp as the sirens go by. Kiki throws you a gordita without looking.';
       break;
     case 'convoy_buy':
       p.credits -= 45;
       addItem(W, 'gordita_pack', 2);
       addItem(W, 'leno_vhs', 1);
       shiftPlayerRel(W, 'kiki', 8, 6);
-      msg = 'Snagged 2 Gordita Packs & a Banned Leno/Conan VHS for 45 Cr!';
+      msg = 'Two gordita packs and a VHS tape she says is "a classic." It\'s a talk show. It\'s a classic.';
       break;
     case 'convoy_rat':
       p.credits += 120;
@@ -1659,10 +1688,11 @@ function resolveEventChoice(W, choiceIdx) {
       p.compliance = simClamp(p.compliance + 10, 0, 100);
       shiftPlayerRel(W, 'kiki', -28, -25);
       W.npcs.kiki.heat = simClamp(W.npcs.kiki.heat + 25, 0, 100);
-      msg = 'Pinged Compliance on the convoy (+120 Cr, +12 Corp, Kiki is furious!).';
+      GBD.deed(W, 'snitch');
+      msg = 'You call it in. Kiki gets away. Kiki also saw you on the phone.';
       break;
     default:
-      msg = 'You slipped quietly back into the Undercity haze.';
+      msg = 'You slip back into the steam.';
   }
 
   pushWire(W, msg, 'event', p.loc);
@@ -1679,6 +1709,7 @@ function advanceSlot(W, opts = {}) {
     endOfDaySettlement(W);
   }
   tickNPCs(W);
+  if (W.slot === 3 && !W.player.ended) GBD.buildShow(W);
   if (!opts.skipEvent) rollEmergentEvent(W);
   return { day: W.day, slot: W.slot, event: W.pendingEvent };
 }
@@ -1687,6 +1718,7 @@ function travelTo(W, locId) {
   if (!_LOC_MAP[locId]) return { ok: false, msg: 'Unknown district.' };
   if (W.player.jailedDays > 0) return { ok: false, msg: 'Cannot travel while in Spire holding.' };
   if (W.player.loc === locId) return { ok: true, msg: `Already in ${_LOC_MAP[locId].name}.` };
+  if (GBW.cityOf(locId) !== GBW.cityOf(W.player.loc)) return { ok: false, msg: 'That\'s in the other city. Take the road.' };
   W.player.loc = locId;
   // Moving across the district takes 1 slot so the whole city moves around you!
   advanceSlot(W);
@@ -1705,6 +1737,8 @@ function eligibleEndings(W) {
   if (p.rep.union >= 60 && p.home !== 'capsule' && p.debt === 0 && p.heat < 30) out.push('guildmaster');
   if (p.rep.occult >= 60 && s.wit >= 55 && (W.npcs.ghost.pRel.aff >= 55 || W.npcs.face.pRel.aff >= 55)) out.push('conduit');
   if (W.npcs.kiki.pRel.aff >= 65 && p.credits >= 550 && s.nerve >= 45) out.push('border_runner');
+  const c2friends = Object.values(W.npcs).filter(n => GBW.cityOf(n.home) === 2 && n.pRel.aff >= 50).length;
+  if (p.home === 'unit' && c2friends >= 2) out.push('franchise');
   if (W.day >= _YEAR_DAYS) out.push('survivor');
   return out;
 }
@@ -1733,6 +1767,7 @@ function serializeWorld(W) {
 function deserializeWorld(raw) {
   const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
   if (!obj || !obj.player || !obj.npcs) return null;
+  GBD.ensure(obj);
   updatePlayerCareer(obj);
   return obj;
 }

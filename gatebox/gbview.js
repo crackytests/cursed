@@ -25,13 +25,20 @@ function drawTopBar(W) {
   text(`HT:${p.heat}`, 710, 4, p.heat >= 45 ? C.red : C.dim, C.blk);
 
   // Row 2: Player Career, Crew, Alerts
-  text(truncText(`${p.name} • ${p.careerTitle.toUpperCase()}`, 298), 10, 22, C.bone, C.blk);
-  const crewStr = p.crew.length ? `CREW: ${p.crew.map(id => W.npcs[id].short).join(', ')}` : 'CREW: SOLO';
-  text(truncText(crewStr, 182), 316, 22, p.crew.length ? C.cyn : C.dim, C.blk);
-  if (W.district.lockdownDays > 0) {
+  text(truncText(`${p.name} • ${p.careerTitle.toUpperCase()}`, 246), 10, 22, C.bone, C.blk);
+  const crewStr = p.crew.length ? `CREW: ${p.crew.map(id => W.npcs[id] ? W.npcs[id].short : id).join(', ')}` : 'CREW: SOLO';
+  text(truncText(crewStr, 150), 262, 22, p.crew.length ? C.cyn : C.dim, C.blk);
+  const au = p.auth === undefined ? 100 : p.auth;
+  text(`AUTH:${au}`, 420, 22, au >= 70 ? C.dim : au >= 40 ? C.amb : C.red, C.blk);
+  const shut = GBD.shopState(W, p.loc);
+  if (shut) {
+    text(shut, 510, 22, (frame >> 4) & 1 ? C.red : C.org, C.blk);
+  } else if (W.district.lockdownDays > 0 && !GBW.inC2(W)) {
     text(`LOCKDOWN ${W.district.lockdownDays}d`, 510, 22, C.red, C.blk);
   } else if (p.jailedDays > 0) {
     text(`HOLDING ${p.jailedDays}d`, 510, 22, C.mag, C.blk);
+  } else if (GBW.inC2(W)) {
+    text(`MENU:${p.menu}`, 510, 22, p.menu >= 70 ? C.grn : p.menu >= 30 ? C.amb : C.red, C.blk);
   } else {
     text(`HOME: ${h.short || 'CAPSULE'}`, 504, 22, C.dim, C.blk);
   }
@@ -71,7 +78,7 @@ function drawTitle(UI) {
   rectF(28, 76, 266, 2, C.org);
   text('LIFE IN THE UNDERCITY', 30, 84, C.bone, C.blk);
   text('DISTRICT 09 // MEGA CITY ONE · 2039', 30, 106, C.cyn, C.blk);
-  text('LIVING SANDBOX RPG · 16 AI CITIZENS', 30, 126, C.dim, C.blk);
+  text(`LIVING SANDBOX RPG · ${CITIZENS.length} CITIZENS`, 30, 126, C.dim, C.blk);
 
   panel(28, 164, 246, 232, C.pnl, C.fr2);
   const hasAuto = !!fetchStore(SAVE_AUTO_KEY);
@@ -80,7 +87,7 @@ function drawTitle(UI) {
   btn(44, 228, 214, 38, 'CONTINUE', () => UI.loadAuto(), { dis: !hasAuto });
   btn(44, 274, 214, 38, `CHRONICLES (${meta.endings.length}/8)`, () => UI.setMode('chronicle'));
   btn(44, 320, 214, 38, 'HOW TO PLAY', () => { UI.helpPage = 0; UI.setMode('help'); });
-  text(`RUNS SEALED: ${meta.runs || 0}`, 46, 368, C.dim, C.blk);
+  text(`RUNS: ${meta.runs || 0}   STORIES SEEN: ${(meta.lives || []).length}/${CITIZENS.length}`, 46, 368, C.dim, C.blk);
 
   ctext('(C) 1994 PRETEND CO. FOR 68k-X   |   MOUSE + KEYS   |   F: FULLSCREEN', 486, C.dim, C.blk);
 }
@@ -92,23 +99,23 @@ function drawHelp(UI) {
   panel(54, 38, 660, 428, C.pnl, C.amb);
   const pages = [
     {
-      title: 'HOW TO PLAY (1/3) — A LIVING UNDERCITY',
+      title: 'HOW TO PLAY — A LIVING UNDERCITY',
       lines: [
         'Welcome to District 09 ("The Sump"), beneath GateBox Mega City One (2039).',
         '',
-        'You are just one inhabitant among 16 fully autonomous citizens. Every NPC has',
-        'their own job, real wallet & debt, daily schedule, personal ambition, and live',
-        'opinions of BOTH you and every other citizen in a 16x16 social web.',
+        `You're one person among ${CITIZENS.length} citizens who live here whether you show up or not.`,
+        'Everybody has a job, a wallet, debts, a schedule, something they want, and an',
+        'opinion of you and of everybody else.',
         '',
         '• FREE ROAM: Travel across 8 vertical districts (Sub-Conduit Vault to Spire Gate),',
         '  talk/gossip/gift/bribe/extort/recruit/romance residents, work shifts, or take',
         '  dynamic contracts tied to who is actually broke, wanted, or ambitious.',
-        '• NO SCRIPTED RAILS: The AI Director creates riots, heists, pleas, sweeps, and',
-        '  street drama organically from what the 16 citizens do every single day.',
+        '• Riots, sweeps, pleas and fights come out of what people actually do all day.',
+        '  Nothing is on rails. Mostly nothing. Everybody has a story if you stick around.',
       ],
     },
     {
-      title: 'HOW TO PLAY (2/3) — WEEKLY PLANNER & SURVIVAL',
+      title: 'HOW TO PLAY — WEEKLY PLANNER & SURVIVAL',
       lines: [
         '• WEEK PLANNER (Princess Maker 2 Style): Open SCHEDULE to slot 7 days of Jobs,',
         '  Training, Smuggling, or Rest, then hit RUN WEEK to execute day-by-day!',
@@ -123,7 +130,35 @@ function drawHelp(UI) {
       ],
     },
     {
-      title: 'HOW TO PLAY (3/3) — PATHS & 8 LEGACY ENDINGS',
+      title: 'HOW TO PLAY — PEOPLE, MERCY & THE SHOW',
+      lines: [
+        '• STORIES: When somebody has something to tell you, they get a ! mark. Be',
+        '  where they are, and it happens. Every citizen\'s story has an end.',
+        '• SCENES: Sometimes you walk in on two people. What you do there sticks.',
+        '• FACE AT 1AM: Face does a show every night about what happened. Sometimes',
+        '  somebody calls in with a job.',
+        '• MERCY-09: Your capsule comes with a care unit. She\'ll decide things for you.',
+        '  It\'s easier. Every time she does, AUTHORSHIP drops and she hides more of',
+        '  your options. PUSH BACK to see them. Whether that matters is up to you.',
+        '• JOBS: When you turn in a contract, pick how. Scout, pay off, cover, or sell out.',
+        '• WANTED at 70 Heat: Spire places won\'t serve you. BARRED at -30 rep, same deal.',
+      ],
+    },
+    {
+      title: 'HOW TO PLAY — EVERY YEAR, AND THE ROAD',
+      lines: [
+        '• OMENS: Each year rolls two, like RATION FAMINE or OPEN ROAD. They change',
+        '  prices, pay, and what tends to happen. See DISTRICT -> THIS YEAR.',
+        '• THE OTHER HUSTLER: Somebody new works the Fixer Board every year and takes',
+        '  jobs before you do. Take them back, beat them outside, or split the board.',
+        '• FRONTS: A sweep, a strike, a quota drive gets called a week ahead. People',
+        '  pick sides by who they love. You can pick one, or stay home.',
+        '• INTERSTATE 80: Kiki\'s van leaves from the Sluice for City Two, a food city',
+        '  where your MENU standing decides dinner. You can move there for good.',
+      ],
+    },
+    {
+      title: 'HOW TO PLAY — PATHS & ENDINGS',
       lines: [
         'Live any life you want — and double-cross anyone along the way:',
         '  1. CRIMINAL (Rust-Claw / Baja): Smuggle Gorditas, extort, rule the Sluice.',
@@ -134,17 +169,19 @@ function drawHelp(UI) {
         '',
         'Check DISTRICT -> LEGACY ENDINGS anytime to seal a qualifying ending, or',
         'survive Year 2039 (336 days) and keep playing forever in Endless Sandbox!',
-        'Hotkeys: 1-8 Bottom Bar · ESC Back · F Fullscreen · Mouse controls everything.',
+        'Keys: 1-0 bottom bar · P push back · M ask Mercy · ESC back · F fullscreen.',
       ],
     },
   ];
   const pg = pages[UI.helpPage % pages.length];
   text(pg.title, 76, 58, C.hi, C.blk);
+  const pn = `${(UI.helpPage % pages.length) + 1}/${pages.length}`;
+  text(pn, 694 - tw(pn), 58, C.dim, C.blk);
   rectF(74, 80, 620, 2, C.fr);
   pg.lines.forEach((ln, i) => text(ln, 76, 96 + i * 24, ln.startsWith('•') || ln.startsWith('  ') ? C.bone : C.cyn, C.blk));
 
-  btn(76, 416, 130, 32, '< PREV', () => { UI.helpPage = (UI.helpPage + 2) % 3; });
-  btn(216, 416, 130, 32, 'NEXT >', () => { UI.helpPage = (UI.helpPage + 1) % 3; });
+  btn(76, 416, 130, 32, '< PREV', () => { UI.helpPage = (UI.helpPage + pages.length - 1) % pages.length; });
+  btn(216, 416, 130, 32, 'NEXT >', () => { UI.helpPage = (UI.helpPage + 1) % pages.length; });
   btn(560, 416, 134, 32, 'BACK', () => UI.setMode(UI.W ? 'hub' : 'title'), { col: C.amb });
 }
 
@@ -166,6 +203,8 @@ function drawChronicle(UI) {
     drawWrapped(got ? e.summary : `Path: ${e.reqText}`, x + 10, y + 28, 312, 2, got ? C.bone : C.gry, C.blk, 18);
   });
 
+  const lives = meta.lives || [];
+  text(truncText(`STORIES SEEN THROUGH: ${lives.length}/${CITIZENS.length}${lives.length ? '  ·  ' + lives.map(id => CITIZEN_MAP[id] ? CITIZEN_MAP[id].short : id).join(', ') : ''}`, 676), 46, 412, C.cyn, C.blk);
   btn(304, 434, 160, 34, 'RETURN', () => UI.setMode(UI.W ? 'hub' : 'title'), { col: C.amb });
 }
 
@@ -244,7 +283,7 @@ function drawHub(UI) {
   const p = W.player;
   const loc = LOC_MAP[p.loc];
   const s = effStats(W);
-  drawBG(loc.bg, frame);
+  drawBG(p.loc === GBD.homeLoc(W) ? GBD.homeBg(W) : loc.bg, frame);
   drawTopBar(W);
 
   // Center subtle location header floating cleanly over the open art window
@@ -291,6 +330,12 @@ function drawHub(UI) {
   btn(20, 218 + localActs.length * 28, 212, 24, p.jailedDays > 0 ? 'SERVE HOLDING DAY' : 'WAIT / PASS SLOT', () => UI.passSlot(), {
     align: 'left', col: C.cyn,
   });
+  GBW.roads(W).slice(0, 3 - localActs.length + 1).forEach((r, i) => {
+    btn(20, 218 + (localActs.length + 1 + i) * 28, 212, 24, r.label + ' ►', () => UI.takeRoad(r.kind), {
+      align: 'left', col: C.org, dis: !GBW.canTrip(W, r.kind).ok,
+      badge: r.kind !== 'kfc' && GBW.fare(W) ? `${GBW.fare(W)}Cr` : null, badgeCol: C.dim,
+    });
+  });
 
   // Mini Wire feed at bottom of left panel
   rectF(18, 334, 216, 1, C.fr);
@@ -298,10 +343,16 @@ function drawHub(UI) {
   const latest = W.wire[0];
   if (latest) drawWrapped(latest.text, 20, 355, 212, 2, C.dim, C.blk, 16);
 
+  // This year's other hustler, if they're standing at the Board here
+  const rv = W.rival;
+  if (rv && !rv.gone && rv.loc === p.loc && rv.lastMet !== W.day && !GBW.inC2(W)) {
+    btn(256, 318, 246, 30, `${RIVALS[rv.id].short.toUpperCase()} IS AT THE BOARD ►`, () => UI.meetRival(), { col: hx(RIVALS[rv.id].col) });
+  }
+
   // Active contract quick-turn-in badge in center-bottom if ready at THIS location!
   const readyC = p.activeContracts.find(c => (c.targetId ? W.npcs[c.targetId].loc : c.loc) === p.loc);
   if (readyC) {
-    btn(256, 356, 246, 34, `★ COMPLETE: ${truncText(readyC.title, 150)}`, () => UI.doContract(readyC.id), {
+    btn(256, 356, 246, 34, `★ COMPLETE: ${truncText(readyC.title, 150)}`, () => UI.pickApproach(readyC.id), {
       col: C.hi, br: C.grn, hbr: C.hi,
     });
   }
@@ -328,10 +379,13 @@ function drawHub(UI) {
       frameR(524, cy, 226, 56, on ? C.amb : isLov ? C.mag : isCrew ? C.cyn : C.fr);
       rectF(528, cy + 4, 42, 48, C.ink);
       drawPortrait(n.portrait, 523, cy + 2, { small: true, clip: { x: 528, y: cy + 4, w: 42, h: 48 } });
+      const story = GBD.arcReady(W, n.id);
       text(truncText(n.short + (isLov ? ' ♥' : isCrew ? ' ★' : ''), 102), 576, cy + 4, hx(n.col), C.blk);
+
       const rCol = n.pRel.aff >= 40 ? C.grn : n.pRel.aff <= -25 ? C.red : C.dim;
       const stag = shortTag(n.pRel.tag);
       text(stag, 744 - tw(stag), cy + 4, rCol, C.blk);
+      if (story) text('!', 744 - tw(stag) - 14, cy + 4, (frame >> 4) & 1 ? C.grn : C.hi, C.blk);
       text(truncText(n.activity, 168), 576, cy + 22, C.bone, C.blk);
       text(`CR:${n.credits}  ${FACTIONS[n.faction].short}`, 576, cy + 38, C.dim, C.blk);
       addHot(524, cy, 226, 56, () => UI.openNPC(n.id));
@@ -344,18 +398,20 @@ function drawHub(UI) {
   rectF(18, 428, 732, 1, C.fr);
 
   const nav = [
-    ['[1] TRAVEL MAP',   () => UI.setMode('map'),      C.cyn],
-    ['[2] WEEK PLANNER', () => UI.setMode('schedule'), C.hi],
-    ['[3] WORK / TRAIN', () => UI.setMode('work'),     C.amb],
+    ['[1] TRAVEL',       () => UI.setMode('map'),      C.cyn],
+    ['[2] PLANNER',      () => UI.setMode('schedule'), C.hi],
+    ['[3] WORK',         () => UI.setMode('work'),     C.amb],
     ['[4] CONTRACTS',    () => UI.setMode('contracts'),C.grn],
-    ['[5] MARKET / GEAR',() => UI.setMode('market'),   C.bone],
-    ['[6] CITIZENS (16)',() => UI.setMode('citizens'), C.mag],
+    ['[5] MARKET',       () => UI.setMode('market'),   C.bone],
+    [`[6] CITIZENS`,     () => UI.setMode('citizens'), C.mag],
     ['[7] DISTRICT',     () => UI.setMode('district'), C.blu],
     ['[8] SAVE / MENU',  () => UI.setMode('save'),     C.dim],
+    ['[9] YOU',          () => UI.setMode('you'),      C.org],
+    ['[0] LAST SHOW',    () => UI.replayShow(),        C.grn],
   ];
   nav.forEach(([lbl, fn, col], i) => {
-    const bx = 18 + (i % 4) * 184, by = 434 + ((i / 4) | 0) * 33;
-    btn(bx, by, 178, 28, lbl, fn, { col });
+    const bx = 18 + (i % 5) * 147, by = 434 + ((i / 5) | 0) * 33;
+    btn(bx, by, 142, 28, lbl, fn, { col, dis: i === 9 && !W.lastShow });
   });
 }
 
@@ -399,6 +455,11 @@ function drawNPC(UI) {
   text(`TRS:${pr.trust}`, 560, 184, C.blu, C.blk);
   text(`FEAR:${pr.fear}`, 636, 184, C.pur, C.blk);
   if (pr.owedToPlayer > 0) text(`OWES YOU:${pr.owedToPlayer}`, 222, 204, C.hi, C.blk);
+  if (ARCS[n.id]) {
+    const done = W.arcsDone.includes(n.id), st = W.arcs[n.id] ? W.arcs[n.id].s : 0;
+    const s = done ? `★ ${ARCS[n.id].title}` : `STORY ${st}/${ARCS[n.id].beats.length}`;
+    text(truncText(s, 330), 740 - Math.min(330, tw(s)), 204, done ? C.hi : C.dim, C.blk);
+  }
 
   // Top 3 Live NPC-to-NPC Connections (strictly bounded inside x<=742!)
   const rels = npcRelationsFor(W, n.id).slice(0, 3);
@@ -453,21 +514,22 @@ function drawNPC(UI) {
     [inCrew ? 'DISMISS CREW' : 'RECRUIT CREW', () => UI.doSocial(n.id, 'recruit'), C.blu, n.id === 'face'],
     [p.lover === n.id ? '♥ PARTNERED' : 'CONFESS / BOND', () => UI.doSocial(n.id, 'romance'), C.mag, n.pRel.aff < 58 && p.lover !== n.id],
   ];
+  const verbs = ['chat', 'gossip', 'gift', 'loan', 'bribe', 'extort', 'recruit', 'romance'];
   acts.forEach(([lbl, fn, col, dis], i) => {
     const bx = 26 + (i % 4) * 180, by = 376 + ((i / 4) | 0) * 36;
-    btn(bx, by, 174, 30, lbl, fn, { col, dis });
+    btn(bx, by, 174, 30, lbl, fn, { col, dis: dis || !GBD.verbOk(W, n, verbs[i]) });
   });
 
   // Special row: Active contract turn-in, Bail, Confront, Back
   const matchC = p.activeContracts.find(c => c.targetId === n.id);
-  if (matchC) {
-    btn(26, 456, 210, 34, `★ DELIVER: ${truncText(matchC.title, 118)}`, () => UI.doContract(matchC.id), { col: C.hi, br: C.grn });
-    if (matchC.kind === 'collect') {
-      btn(244, 456, 160, 34, 'COLLECT BY MUSCLE', () => UI.doContract(matchC.id, 'muscle'), { col: C.red });
-    }
+  const bail = GBD.hasTitle(W, 'bail') ? 80 : 110;
+  if (GBD.arcReady(W, n.id)) {
+    btn(26, 456, 210, 34, `! ${n.short.toUpperCase()} WANTS TO TALK`, () => UI.startStory(n.id), { col: C.grn, br: C.hi });
+  } else if (matchC) {
+    btn(26, 456, 210, 34, `★ DELIVER: ${truncText(matchC.title, 118)}`, () => UI.pickApproach(matchC.id), { col: C.hi, br: C.grn });
   } else if (n.jailedDays > 0) {
-    btn(26, 456, 210, 34, 'POST 110 Cr BAIL', () => UI.doSocial(n.id, 'bail'), { col: C.hi, dis: p.credits < 110 });
-  } else if (n.id !== 'face') {
+    btn(26, 456, 210, 34, `POST ${bail} Cr BAIL`, () => UI.doSocial(n.id, 'bail'), { col: C.hi, dis: p.credits < bail });
+  } else if (GBD.verbOk(W, n, 'confront')) {
     btn(26, 456, 174, 34, 'CONFRONT (FIGHT!)', () => UI.doSocial(n.id, 'confront'), { col: C.red });
   }
   btn(600, 456, 140, 34, 'BACK [ESC]', () => { UI.giftPick = false; UI.setMode('hub'); }, { col: C.amb });
@@ -520,8 +582,9 @@ function drawSchedule(UI) {
     return;
   }
 
-  // Activity Picker (12 Activities in 3x4 grid)
-  ACTIVITIES.forEach((a, i) => {
+  // Activity Picker (this city's activities, 3 columns)
+  const c2 = GBW.inC2(W);
+  ACTIVITIES.filter(a => (a.city || 1) === (c2 ? 2 : 1)).forEach((a, i) => {
     const col = i % 3, row = (i / 3) | 0;
     const x = 24 + col * 242, y = 166 + row * 54;
     const chk = canDoActivity(W, a.id);
@@ -542,11 +605,13 @@ function drawSchedule(UI) {
   const h = HOUSING_MAP[p.home];
   text(`EST. BASE PAY: ${estPay >= 0 ? '+' : ''}${estPay} Cr (BEFORE STAT BONUSES)  |  EST. STRESS: ${estStr >= 0 ? '+' : ''}${estStr}  |  WEEK RENT: -${h.rent} Cr`, 28, 392, C.cyn, C.blk);
 
-  btn(24, 416, 114, 28, 'WORK WEEK', () => { p.schedule = ['job_foundry','job_foundry','job_foundry','job_foundry','study_tech','rest_bunk','rest_bunk']; });
-  btn(144, 416, 114, 28, 'CORP CLIMB', () => { p.schedule = ['job_audit','study_rhetoric','job_audit','study_rhetoric','job_audit','rest_bunk','rest_bunk']; });
-  btn(264, 416, 114, 28, 'SMUGGLER', () => { p.schedule = ['job_smuggle','study_pit','job_smuggle','rest_tape','job_smuggle','rest_bunk','rest_tape']; });
-  btn(384, 416, 114, 28, 'REBEL/OCCULT', () => { p.schedule = ['job_pamphlet','study_occult','job_pamphlet','study_occult','job_foundry','rest_tape','rest_bunk']; });
-  btn(504, 416, 114, 28, 'RECOVERY', () => { p.schedule = ['rest_bunk','rest_tape','rest_bunk','study_tech','rest_bunk','rest_tape','rest_bunk']; });
+  if (!c2) btn(24, 416, 114, 28, 'WORK WEEK', () => { p.schedule = ['job_foundry','job_foundry','job_foundry','job_foundry','study_tech','rest_bunk','rest_bunk']; });
+  if (!c2) btn(144, 416, 114, 28, 'CORP CLIMB', () => { p.schedule = ['job_audit','study_rhetoric','job_audit','study_rhetoric','job_audit','rest_bunk','rest_bunk']; });
+  if (!c2) btn(264, 416, 114, 28, 'SMUGGLER', () => { p.schedule = ['job_smuggle','study_pit','job_smuggle','rest_tape','job_smuggle','rest_bunk','rest_tape']; });
+  if (!c2) btn(384, 416, 114, 28, 'REBEL/OCCULT', () => { p.schedule = ['job_pamphlet','study_occult','job_pamphlet','study_occult','job_foundry','rest_tape','rest_bunk']; });
+  if (!c2) btn(504, 416, 114, 28, 'RECOVERY', () => { p.schedule = ['rest_bunk','rest_tape','rest_bunk','study_tech','rest_bunk','rest_tape','rest_bunk']; });
+  if (c2) text('CITY TWO: WINDOW AND BOTTLING SHIFTS RAISE YOUR MENU STANDING. LUPE\'S KITCHEN LOWERS IT.', 28, 422, C.amb, C.blk);
+  else if (!(W.flags && W.flags.mercy_free)) btn(624, 416, 120, 28, 'MERCY PLANS', () => UI.mercyPlan(), { col: C.amb });
 
   btn(24, 454, 130, 36, 'BACK [ESC]', () => UI.setMode('hub'));
   btn(474, 454, 270, 36, '► EXECUTE 7-DAY SCHEDULE', () => UI.startScheduleRun(), { col: C.hi, br: C.grn, dis: p.jailedDays > 0 });
@@ -562,7 +627,7 @@ function drawWork(UI) {
   panel(14, 50, 740, 452, C.pnl, C.amb);
   text('DIRECT SHIFT, TRAINING & REST (1 TIME SLOT EACH — AUTO-TRAVELS TO SITE)', 28, 60, C.hi, C.blk);
 
-  ACTIVITIES.forEach((a, i) => {
+  ACTIVITIES.filter(a => (a.city || 1) === GBW.cityOf(W.player.loc)).forEach((a, i) => {
     const col = i % 2, row = (i / 2) | 0;
     const x = 24 + col * 362, y = 86 + row * 60;
     const chk = canDoActivity(W, a.id);
@@ -589,10 +654,16 @@ function drawMap(UI) {
   drawTopBar(W);
 
   panel(12, 50, 502, 452, C.ink, C.fr2);
-  text('DISTRICT 09 VERTICAL CUTAWAY — CLICK TO TRAVEL', 24, 58, C.hi, C.blk);
+  const city = GBW.cityOf(p.loc);
+  text(city === 2 ? 'CITY TWO · UP INTERSTATE 80 — CLICK TO TRAVEL' : 'DISTRICT 09 VERTICAL CUTAWAY — CLICK TO TRAVEL', 24, 58, C.hi, C.blk);
 
   // Horizontal verticality stratum bands
-  const bands = [
+  const bands = city === 2 ? [
+    [76,  'UP TOP · THE WINDOW', C.mag],
+    [158, 'STREET · GORDITA BOULEVARD', C.amb],
+    [232, 'BACK LOTS · PLAZA & BOTTLING', C.cyn],
+    [342, 'EDGE OF TOWN · BLOCKS & LOT 3', C.org],
+  ] : [
     [76,  'TIER +2 · LOWER SPIRE', C.mag],
     [146, 'TIER +1 · MIDDLE LAYER PODS', C.cyn],
     [224, 'TIER  0 · BURIED MALL & FOUNDRY', C.amb],
@@ -605,7 +676,10 @@ function drawMap(UI) {
   });
 
   // Transit shaft lines
-  const edges = [
+  const edges = city === 2 ? [
+    ['window', 'boulevard'], ['boulevard', 'plaza'], ['boulevard', 'bottling'],
+    ['plaza', 'blocks'], ['blocks', 'lot'], ['bottling', 'lot'], ['plaza', 'lot'],
+  ] : [
     ['spire', 'pods'], ['pods', 'mall'], ['pods', 'foundry'],
     ['mall', 'clinic'], ['mall', 'foundry'], ['mall', 'tenement'],
     ['mall', 'vault'], ['foundry', 'baja'], ['tenement', 'vault'], ['baja', 'vault'],
@@ -620,7 +694,7 @@ function drawMap(UI) {
 
   // Location Nodes
   const selId = UI.mapSel || p.loc;
-  for (const l of LOCATIONS) {
+  for (const l of LOCATIONS.filter(x => (x.city || 1) === city)) {
     const nx = mx(l), ny = my(l);
     const here = citizensAt(W, l.id);
     const own = FACTIONS[W.district.locState[l.id].owner];
@@ -659,6 +733,7 @@ function drawMap(UI) {
   } else {
     ctext('YOU ARE HERE', 422, C.grn, C.blk, 639);
   }
+  text(city === 2 ? 'THE ROAD HOME LEAVES FROM LOT 3.' : 'THE ROAD TO CITY TWO LEAVES FROM THE SLUICE.', 24, 482, C.dim, C.blk);
   btn(534, 458, 210, 32, 'BACK [ESC]', () => UI.setMode('hub'));
 }
 
@@ -686,10 +761,7 @@ function drawContracts(UI) {
       drawWrapped(c.desc, 34, y + 26, 276, 2, C.bone, C.blk, 16);
       text(`SITE: ${LOC_MAP[needLoc].short}  DUE: DAY ${c.expiresDay}`, 34, y + 60, hereNow ? C.grn : C.cyn, C.blk);
       if (hereNow) {
-        btn(34, y + 78, 134, 24, 'COMPLETE', () => UI.doContract(c.id), { col: C.hi, br: C.grn });
-        if (c.kind === 'collect') {
-          btn(174, y + 78, 134, 24, 'USE MUSCLE', () => UI.doContract(c.id, 'muscle'), { col: C.red });
-        }
+        btn(34, y + 78, 180, 24, c.scouted ? 'DO IT (SCOUTED)' : 'DO IT...', () => UI.pickApproach(c.id), { col: C.hi, br: C.grn });
       } else {
         btn(34, y + 78, 174, 24, `TRAVEL -> ${LOC_MAP[needLoc].short}`, () => UI.doTravel(needLoc), { col: C.cyn });
       }
@@ -737,6 +809,7 @@ function drawMarket(UI) {
   panel(14, 84, 740, 376, C.pnl, C.fr2);
 
   if (tab === 'shop') {
+    const shut = GBD.shopState(W, p.loc);
     text(`MERCHANT STOCK AT ${loc.name.toUpperCase()}`, 28, 94, C.hi, C.blk);
     text(`RATIONS: ${W.district.rationSupply}%${W.district.lockdownDays ? '  [LOCKDOWN MARKUP]' : ''}`, 446, 94, C.cyn, C.blk);
     loc.shop.forEach((iid, i) => {
@@ -747,7 +820,7 @@ function drawMarket(UI) {
       frameR(26, y, 716, 56, it.illegal ? C.red : C.fr);
       text(`${it.name}${it.illegal ? ' [CONTRABAND]' : ''}`, 36, y + 6, it.illegal ? C.org : C.hi, C.blk);
       text(truncText(it.desc, 550), 36, y + 28, C.bone, C.blk);
-      btn(628, y + 12, 104, 32, `BUY ${price}Cr`, () => UI.doBuy(iid), { col: C.grn, dis: p.credits < price });
+      btn(628, y + 12, 104, 32, shut ? shut : `BUY ${price}Cr`, () => UI.doBuy(iid), { col: C.grn, dis: !!shut || p.credits < price });
     });
   } else if (tab === 'pack') {
     // Equipped slots at top
@@ -781,16 +854,19 @@ function drawMarket(UI) {
   } else {
     // Housing & Debt
     text('LIVING QUARTERS & LEASES (UPGRADE FOR LOWER STRESS & HIGHER CHARM)', 28, 94, C.hi, C.blk);
-    HOUSING.forEach((h, i) => {
-      const y = 120 + i * 62;
+    const city = GBW.cityOf(p.loc);
+    const homes = HOUSING.filter(h => GBW.cityOf(h.loc) === city || h.id === p.home);
+    const rh = homes.length > 4 ? 50 : 62;
+    homes.forEach((h, i) => {
+      const y = 120 + i * rh;
       const cur = p.home === h.id;
       const owned = p.ownedHomes.includes(h.id);
       rectF(26, y, 716, 56, cur ? C.pnl2 : C.ink);
       frameR(26, y, 716, 56, cur ? C.grn : C.fr);
       text(`${h.name}  (RENT: ${h.rent} Cr/wk · STRESS/DAY: ${h.stressDay >= 0 ? '+' : ''}${h.stressDay})`, 36, y + 6, cur ? C.grn : C.bone, C.blk);
-      text(h.desc, 36, y + 28, C.dim, C.blk);
+      text(truncText(h.desc, 570), 36, y + (rh > 50 ? 28 : 26), C.dim, C.blk);
       if (cur) text('[CURRENT]', 644, y + 18, C.grn, C.blk);
-      else btn(610, y + 12, 122, 32, owned ? 'MOVE IN' : `LEASE ${h.buy}Cr`, () => UI.doHousing(h.id), { col: C.hi, dis: !owned && p.credits < h.buy });
+      else btn(610, y + (rh > 50 ? 12 : 9), 122, 32, owned ? 'MOVE IN' : `LEASE ${h.buy}Cr`, () => UI.doHousing(h.id), { col: C.hi, dis: !owned && p.credits < h.buy });
     });
     panel(26, 378, 716, 70, C.pnl2, C.red);
     text(`CURRENT DEBT: ${p.debt} Cr  (8% weekly interest if unpaid)`, 40, 390, p.debt > 0 ? C.red : C.grn, C.blk);
@@ -810,7 +886,7 @@ function drawCitizens(UI) {
   drawTopBar(W);
 
   const tab = UI.citTab || 'list';
-  btn(14, 50, 170, 28, '16 CITIZENS', () => { UI.citTab = 'list'; }, { sel: tab === 'list' });
+  btn(14, 50, 170, 28, `${CITIZENS.length} CITIZENS`, () => { UI.citTab = 'list'; }, { sel: tab === 'list' });
   btn(190, 50, 170, 28, `RUMOR MILL (${W.rumors.filter(r => r.playerKnows).length})`, () => { UI.citTab = 'rumors'; }, { sel: tab === 'rumors' });
   btn(366, 50, 170, 28, 'UNDERCITY WIRE', () => { UI.citTab = 'wire'; }, { sel: tab === 'wire' });
   btn(614, 50, 140, 28, 'BACK [ESC]', () => UI.setMode('hub'), { col: C.amb });
@@ -825,14 +901,15 @@ function drawCitizens(UI) {
       const sel = (UI.citSel || 'kiki') === n.id;
       rectF(22, y, 396, 42, sel ? C.pnl3 : C.ink);
       frameR(22, y, 396, 42, sel ? C.amb : C.fr);
-      text(n.name, 30, y + 4, hx(n.col), C.blk);
+      text(truncText(n.name + (GBD.arcReady(W, n.id) ? ' !' : W.arcsDone.includes(n.id) ? ' ★' : ''), 186), 30, y + 4, hx(n.col), C.blk);
       text(`@${n.jailedDays ? 'HOLDING' : LOC_MAP[n.loc].short}`, 220, y + 4, n.jailedDays ? C.red : C.cyn, C.blk);
       text(`${FACTIONS[n.faction].short}  CR:${n.credits}  AFF:${n.pRel.aff}`, 30, y + 22, C.dim, C.blk);
       text(`AMB:${n.ambitionProg}%`, 334, y + 22, C.amb, C.blk);
       addHot(22, y, 396, 42, () => { UI.citSel = n.id; });
     });
-    btn(22, 464, 100, 28, 'PAGE 1', () => { UI.citPage = 0; }, { sel: page === 0 });
-    btn(128, 464, 100, 28, 'PAGE 2', () => { UI.citPage = 1; }, { sel: page === 1 });
+    for (let pg = 0; pg * 8 < list.length; pg++) {
+      btn(22 + pg * 106, 464, 100, 28, `PAGE ${pg + 1}`, () => { UI.citPage = pg; }, { sel: page === pg });
+    }
 
     // Right live citizen dossier + 16x16 social web
     const n = W.npcs[UI.citSel || 'kiki'];
@@ -865,7 +942,8 @@ function drawCitizens(UI) {
     if (!rels.length) text('No strong ties formed yet.', 448, 282, C.dim, C.blk);
 
     if (n.jailedDays > 0) {
-      btn(446, 456, 296, 34, 'POST 110 Cr BAIL FOR ' + n.short.toUpperCase(), () => UI.doSocial(n.id, 'bail'), { col: C.hi, dis: W.player.credits < 110 });
+      const bail = GBD.hasTitle(W, 'bail') ? 80 : 110;
+      btn(446, 456, 296, 34, `POST ${bail} Cr BAIL FOR ` + n.short.toUpperCase(), () => UI.doSocial(n.id, 'bail'), { col: C.hi, dis: W.player.credits < bail });
     } else if (n.loc === W.player.loc) {
       btn(446, 456, 296, 34, `TALK TO ${n.short.toUpperCase()} NOW`, () => UI.openNPC(n.id), { col: C.grn });
     } else {
@@ -880,7 +958,7 @@ function drawCitizens(UI) {
       const y = 122 + i * 44;
       rectF(26, y, 716, 38, C.ink);
       frameR(26, y, 716, 38, C.fr);
-      text(`DAY ${r.day} · KNOWN BY ${r.knownBy.length}/16`, 36, y + 4, C.amb, C.blk);
+      text(`DAY ${r.day} · KNOWN BY ${r.knownBy.length}/${CITIZENS.length}`, 36, y + 4, C.amb, C.blk);
       text(truncText(r.text, 692), 36, y + 20, C.bone, C.blk);
     });
   } else {
@@ -935,17 +1013,18 @@ function drawDistrict(UI) {
   text('SEAL WHEN READY', 610, 60, C.grn, C.blk);
 
   ENDINGS.filter(e => e.id !== 'pod_sedated').forEach((e, i) => {
-    const y = 84 + i * 50;
+    const y = 82 + i * 46;
     const ok = elig.includes(e.id);
-    rectF(390, y, 352, 44, ok ? C.pnl2 : C.ink);
-    frameR(390, y, 352, 44, ok ? C.grn : C.fr);
-    text(e.title, 400, y + 5, ok ? hx(e.col) : C.bone, C.blk);
-    text(truncText(e.reqText, ok ? 246 : 332), 400, y + 23, ok ? C.grn : C.dim, C.blk);
-    if (ok) btn(658, y + 9, 78, 26, 'SEAL!', () => UI.triggerEnding(e.id), { col: C.hi, br: C.grn });
+    rectF(390, y, 352, 42, ok ? C.pnl2 : C.ink);
+    frameR(390, y, 352, 42, ok ? C.grn : C.fr);
+    text(truncText(e.title, 340), 400, y + 4, ok ? hx(e.col) : C.bone, C.blk);
+    text(truncText(e.reqText, ok ? 246 : 332), 400, y + 22, ok ? C.grn : C.dim, C.blk);
+    if (ok) btn(658, y + 8, 78, 26, 'SEAL!', () => UI.triggerEnding(e.id), { col: C.hi, br: C.grn });
   });
 
   btn(14, 462, 140, 36, 'BACK [ESC]', () => UI.setMode('hub'), { col: C.amb });
-  text(`DAY ${W.day} OF ${YEAR_DAYS} (YEAR 2039)  •  ${p.endless ? 'ENDLESS SANDBOX ACTIVE' : 'OPEN SANDBOX'}`, 170, 472, C.cyn, C.blk);
+  btn(162, 462, 170, 36, 'THIS YEAR ►', () => UI.setMode('year'), { col: C.hi, br: C.grn });
+  text(`DAY ${W.day}  •  YEAR ${W.year || 2039}${p.endless ? '  •  ENDLESS' : ''}`, 346, 472, C.cyn, C.blk);
 }
 
 // ---- 13. Save / Load / Options ----
@@ -980,38 +1059,6 @@ function drawSave(UI) {
 
   btn(144, 400, 160, 36, 'BACK [ESC]', () => UI.setMode('hub'), { col: C.amb });
   text(truncText(UI.toast || 'Autosaves automatically every day.', 310), 316, 410, C.grn, C.blk);
-}
-
-// ---- 14. Emergent AI Story Event Overlay ----
-function drawEventModal(UI) {
-  const W = UI.W;
-  const ev = W.pendingEvent;
-  if (!ev) return;
-
-  drawBG(ev.cg || LOC_MAP[W.player.loc].bg, frame);
-  dither(0, 224, 768, 288, C.ink, 0.72);
-  drawTopBar(W);
-
-  // Standing speaker portrait(s)
-  if (ev.speaker && W.npcs[ev.speaker]) {
-    drawPortrait(W.npcs[ev.speaker].portrait, ev.speaker2 ? 78 : 300, 52);
-  }
-  if (ev.speaker2 && W.npcs[ev.speaker2]) {
-    drawPortrait(W.npcs[ev.speaker2].portrait, 522, 52, { flip: true });
-  }
-
-  panel(18, 250, 732, 248, C.pnl, C.amb);
-  text(`★ ${ev.title}`, 34, 262, C.hi, C.blk);
-  rectF(32, 284, 704, 2, C.org);
-  drawWrapped(ev.body, 34, 294, 700, 4, C.bone, C.blk, 20);
-
-  ev.choices.forEach((ch, i) => {
-    const dis = !!(ch.reqCredits && W.player.credits < ch.reqCredits);
-    const y = 378 + i * 28;
-    btn(34, y, 700, 24, `[${i + 1}] ${ch.label}`, () => UI.chooseEvent(i), {
-      align: 'left', dis, col: dis ? C.gry : C.hi,
-    });
-  });
 }
 
 // ---- 15. Tactical Squad Skirmish Screen ----
@@ -1110,8 +1157,313 @@ function drawEnding(UI) {
   const p = W.player;
   const lov = p.lover && W.npcs[p.lover] ? W.npcs[p.lover].name : 'None';
   text(truncText(`${p.name} • ${p.careerTitle} • DAY ${W.day} • CR:${p.credits} • JOBS:${p.completedContracts}`, 664), 52, 368, C.hi, C.blk);
-  text(truncText(`HOME: ${HOUSING_MAP[p.home].name}   PARTNER: ${lov}`, 664), 52, 392, C.cyn, C.blk);
+  text(truncText(`HOME: ${HOUSING_MAP[p.home].name}   PARTNER: ${lov}   STORIES: ${(W.arcsDone || []).length}   AUTHORSHIP: ${p.auth}`, 664), 52, 392, C.cyn, C.blk);
 
   btn(34, 444, 336, 44, '► CONTINUE IN ENDLESS SANDBOX', () => UI.continueEndless(), { col: C.hi, br: C.grn, dis: e.id === 'pod_sedated' });
   btn(398, 444, 336, 44, 'RETURN TO TITLE SCREEN', () => UI.setMode('title'), { col: C.amb });
+}
+
+// ================= GATEBOX 2 SCREENS =================
+
+// Rows the event modal shows, in order. Locked story options stay hidden; Mercy's filtered ones show as a dim line.
+function eventRows(W, ev) {
+  return GBD.visibleChoices(W, ev).filter(v => !v.locked);
+}
+
+function choiceLabel(ch) {
+  let s = ch.label;
+  if (ch.reqCredits) s += ` (${ch.reqCredits} Cr)`;
+  if (ch.odds) s += ` [${ch.odds}]`;
+  return s;
+}
+
+function speakerName(W, sp) {
+  if (!sp) return '';
+  if (sp === 'P') return W.player.name;
+  if (sp === 'R') return W.rival ? RIVALS[W.rival.id].short.toUpperCase() : '';
+  return W.npcs[sp] ? W.npcs[sp].short.toUpperCase() : String(sp).toUpperCase();
+}
+
+// ---- Event / story scene ----
+function drawEventModal(UI) {
+  const W = UI.W;
+  const ev = W.pendingEvent;
+  if (!ev) return;
+  if (UI.evFor !== ev) { UI.evFor = ev; UI.evPage = 0; }
+  const pages = ev.pages || [['', ev.body]];
+  const pg = Math.min(UI.evPage || 0, pages.length - 1);
+  const last = pg >= pages.length - 1;
+  const [sp, txt] = pages[pg];
+
+  drawBG(ev.cg || LOC_MAP[W.player.loc].bg, frame);
+  dither(0, 224, 768, 288, C.ink, 0.72);
+  drawTopBar(W);
+
+  // Whoever is talking on this page stands in front; scene pairs stand together.
+  const a = (sp && W.npcs[sp]) ? sp : ev.speaker;
+  const b = ev.speaker2 && ev.speaker2 !== a ? ev.speaker2 : (ev.speaker !== a ? ev.speaker : null);
+  if (a && W.npcs[a]) drawPortrait(W.npcs[a].portrait, b ? 78 : 300, 52);
+  if (b && W.npcs[b]) drawPortrait(W.npcs[b].portrait, 522, 52, { flip: true, dim: !!(sp && sp !== b) });
+  if (ev.pic && !(a && W.npcs[a])) drawPortrait(ev.pic, 300, 52);
+
+  panel(18, 250, 732, 248, C.pnl, C.amb);
+  text(truncText(`★ ${ev.title}`, 470), 34, 262, C.hi, C.blk);
+  rectF(32, 284, 704, 2, C.org);
+
+  const rows = last ? eventRows(W, ev) : [];
+  const nCh = rows.length;
+  const bodyLines = last ? Math.max(2, 4 - Math.max(0, nCh - 3)) : 6;
+  let ty = 294;
+  if (sp) { text(speakerName(W, sp), 34, ty, sp === 'P' ? C.hi : hx(W.npcs[sp] ? W.npcs[sp].col : sp === 'R' && W.rival ? RIVALS[W.rival.id].col : '#f0d070'), C.blk); ty += 20; }
+  drawWrapped(txt, 34, ty, 700, sp ? bodyLines - 1 : bodyLines, sp ? C.bone : C.cyn, C.blk, 20);
+
+  if (!last) {
+    text(`${pg + 1}/${pages.length}`, 34, 470, C.dim, C.blk);
+    btn(600, 462, 134, 28, 'NEXT ►', () => { UI.evPage = pg + 1; gbsfx('tick'); }, { col: C.hi });
+    addHot(18, 286, 732, 170, () => { UI.evPage = pg + 1; gbsfx('tick'); });
+    return;
+  }
+
+  // Mercy's controls, only when this scene has a "care" answer
+  const ci = GBD.careIdx(ev);
+  const tier = GBD.tier(W);
+  if (ci >= 0) {
+    btn(498, 257, 118, 22, 'ASK MERCY', () => UI.askMercy(), { col: C.amb });
+    if (tier > 0 && !ev.pushed) btn(622, 257, 114, 22, 'PUSH BACK', () => UI.pushBack(), { col: C.red });
+  }
+
+  const y0 = 498 - 10 - nCh * 26;
+  rows.forEach((r, i) => {
+    const y = y0 + i * 26;
+    if (r.hidden) {
+      rectF(34, y, 700, 22, C.ink);
+      text('— filtered by MERCY-09 —', 46, y + 3, C.gry, C.blk);
+      return;
+    }
+    const dis = !!(r.ch.reqCredits && W.player.credits < r.ch.reqCredits);
+    const tag = r.rec && tier > 0 ? 'MERCY PICKS' : null;
+    btn(34, y, 700, 22, truncText(`[${i + 1}] ${choiceLabel(r.ch)}`, tag ? 570 : 680), () => UI.chooseEvent(r.i), {
+      align: 'left', dis, col: dis ? C.gry : C.hi, badge: tag, badgeCol: C.amb,
+    });
+  });
+}
+
+// ---- Aftermath: what happened, then what changed ----
+function drawAfter(UI) {
+  const W = UI.W, A = UI.after;
+  drawBG(A.cg || LOC_MAP[W.player.loc].bg, frame);
+  dither(0, 42, 768, 470, C.ink, 0.55);
+  drawTopBar(W);
+  const sp = (A.say.find(x => x[0] && W.npcs[x[0]]) || [])[0];
+  if (sp) drawPortrait(W.npcs[sp].portrait, 16, 60);
+
+  const x0 = sp ? 196 : 60, w = sp ? 556 : 648;
+  const say = (A.say.length ? A.say : [['', A.msg]]).slice(0, 4);
+  let hgt = 52;
+  for (const [who, t] of say) hgt += (who ? 18 : 0) + 18 * Math.min(4, wrapT(t, w - 30).length) + 8;
+  hgt = Math.max(120, Math.min(340, hgt));
+  const py = 60 + ((340 - hgt) >> 1);
+  panel(x0, py, w, hgt, C.pnl, C.amb);
+  text(truncText(A.title, w - 30), x0 + 14, py + 10, C.hi, C.blk);
+  rectF(x0 + 12, py + 32, w - 24, 2, C.org);
+  let y = py + 42;
+  for (const [who, t] of say) {
+    if (y > py + hgt - 24) break;
+    if (who) { text(speakerName(W, who), x0 + 14, y, who === 'P' ? C.hi : hx(W.npcs[who] ? W.npcs[who].col : '#f0d070'), C.blk); y += 18; }
+    y += 18 * drawWrapped(t, x0 + 14, y, w - 30, 4, who ? C.bone : C.cyn, C.blk, 18) + 8;
+  }
+
+  panel(60, 408, 648, 62, C.ink, C.fr2);
+  text('WHAT CHANGED', 72, 414, C.amb, C.blk);
+  if (!A.lines.length) text('Nothing you can count. Something, though.', 72, 434, C.dim, C.blk);
+  let cx = 72, cy = 434;
+  for (const ln of A.lines) {
+    const neg = /^Holding/.test(ln) || (/^(Heat|Stress|Debt|Pod quota|Rift)/.test(ln) ? /\+/.test(ln) : /-\d/.test(ln));
+    const wdt = tw(ln) + 14;
+    if (cx + wdt > 700) { cx = 72; cy += 17; if (cy > 452) break; }
+    text(ln, cx, cy, neg ? C.red : C.grn, C.blk);
+    cx += wdt;
+  }
+  if (A.arcDone) text(`★ ${CITIZEN_MAP[A.arcDone].short.toUpperCase()}'S STORY IS COMPLETE`, 72, 470 - 2, C.hi, C.blk);
+  btn(566, 476, 142, 28, 'OKAY ►', () => UI.closeAfter(), { col: C.hi, br: C.grn });
+  addHot(0, 42, 768, 430, () => UI.closeAfter());
+}
+
+// ---- FACE AT 1AM ----
+function drawShow(UI) {
+  const W = UI.W, S = UI.showReplay || W.pendingShow;
+  drawBG('cg_broadcast', frame);
+  dither(0, 220, 768, 292, C.ink, 0.70);
+  drawTopBar(W);
+  ditherPanel(250, 50, 268, 30, C.ink, 0.8, C.grn);
+  ctext(`FACE AT 1AM  ·  ${shortDate(Object.assign({}, W, { day: S.day }))}`, 58, C.grn, C.blk, 384);
+  panel(18, 230, 732, 268, C.pnl, C.grn);
+  let y = 242;
+  S.lines.forEach((ln, i) => {
+    if (y > 440) return;
+    const col = i === 0 || i === S.lines.length - 1 ? C.cyn : C.bone;
+    if (i === 0) { text('FACE', 34, y, C.grn, C.blk); y += 18; }
+    y += 18 * drawWrapped(ln, 34, y, 700, 3, col, C.blk, 18) + 6;
+  });
+  const c = S.callin && W.board.find(x => x.id === S.callin);
+  if (c && !UI.showReplay) {
+    btn(34, 462, 330, 28, truncText(`TAKE THE CALL-IN: ${c.title} (+${c.pay}Cr)`, 318), () => { UI.takeContract(c.id); UI.closeShow(); }, {
+      col: C.grn, dis: W.player.activeContracts.length >= 3,
+    });
+  }
+  btn(600, 462, 134, 28, 'GOOD NIGHT', () => UI.closeShow(), { col: C.hi });
+}
+
+// ---- Approach picker for a contract ----
+function drawApproach(UI) {
+  const W = UI.W;
+  const c = W.player.activeContracts.find(x => x.id === UI.apPick);
+  if (!c) { UI.apPick = null; return; }
+  const list = GBD.approaches(W, c);
+  const h = 96 + list.length * 34;
+  const y0 = Math.max(60, 270 - (h >> 1));
+  dither(0, 42, 768, 470, C.blk, 0.6);
+  panel(124, y0, 520, h, C.pnl, C.hi);
+  text(truncText(c.title, 380), 140, y0 + 10, C.hi, C.blk);
+  text(`${c.pay}Cr`, 620 - tw(`${c.pay}Cr`), y0 + 10, C.grn, C.blk);
+  text('HOW DO YOU WANT TO DO THIS?', 140, y0 + 32, C.amb, C.blk);
+  list.forEach((ap, i) => {
+    const y = y0 + 56 + i * 34;
+    const dis = !!(ap.cost && W.player.credits < ap.cost);
+    btn(140, y, 488, 28, `[${i + 1}] ${ap.label}`, () => UI.doContract(c.id, ap.id), {
+      align: 'left', col: ap.id === 'sellout' ? C.red : C.hi, dis, badge: ap.hint, badgeCol: C.cyn,
+    });
+  });
+  btn(508, y0 + h - 34, 120, 26, 'NOT YET', () => { UI.apPick = null; }, { col: C.amb });
+}
+
+// ---- YOU: authorship, titles, crew, stories ----
+function drawYou(UI) {
+  const W = UI.W, p = W.player;
+  drawBG(GBD.homeBg(W), frame);
+  dither(0, 42, 768, 470, C.ink, 0.80);
+  drawTopBar(W);
+
+  // Left: Authorship & Mercy
+  panel(14, 50, 360, 214, C.pnl, C.amb);
+  text('AUTHORSHIP', 28, 60, C.hi, C.blk);
+  const free = W.flags && W.flags.mercy_free;
+  text(`${p.auth}`, 344 - tw(`${p.auth}`), 60, p.auth >= 70 ? C.grn : p.auth >= 40 ? C.amb : C.red, C.blk);
+  bar(28, 82, 330, 10, p.auth / 100, p.auth >= 70 ? C.grn : p.auth >= 40 ? C.amb : C.red);
+  const tierTxt = free ? 'Mercy is off the network. She asks before she helps now.'
+    : ['You decide everything. Mercy just watches and takes notes.',
+       'Mercy hides one option she doesn\'t like. You can push back.',
+       'Mercy shows you her answer and one other. Pushing back hurts.',
+       'Mercy only shows you her answer. You can still say no. It costs.'][GBD.tier(W)];
+  drawWrapped(tierTxt, 28, 100, 330, 2, C.bone, C.blk, 18);
+  text(`ASKED MERCY: ${p.deeds.care || 0}   PUSHED BACK: ${p.deeds.push || 0}`, 28, 142, C.dim, C.blk);
+  drawWrapped(`MERCY: "${GBD.mercyLine(W)}"`, 28, 164, 330, 2, C.amb, C.blk, 18);
+  btn(28, 206, 330, 24, free ? 'MERCY PAYS RENT: SHE ASKS FIRST' : p.mercyRent ? 'MERCY PAYS RENT IF YOU\'RE SHORT: ON' : 'MERCY PAYS RENT IF YOU\'RE SHORT: OFF', () => {
+    p.mercyRent = !p.mercyRent; gbsfx('tick');
+  }, { col: p.mercyRent ? C.amb : C.dim, dis: !!free });
+  text('Costs Authorship. Raises the pod quota.', 28, 236, C.dim, C.blk);
+
+  // Left bottom: titles
+  panel(14, 270, 360, 184, C.pnl, C.fr2);
+  text('TITLES', 28, 280, C.hi, C.blk);
+  TITLES.forEach((t, i) => {
+    const y = 298 + i * 16;
+    const got = p.titles.includes(t.id);
+    const have = p.deeds[t.k] || 0;
+    text(got ? `★ ${t.name}` : `• ${t.hint}`, 28, y, got ? C.hi : C.dim, C.blk);
+    const r = got ? t.edge : `${Math.min(have, t.n)}/${t.n}`;
+    if (!got) text(r, 360 - tw(r), y, C.dim, C.blk);
+  });
+
+  // Right: crew + stories
+  panel(382, 50, 372, 404, C.pnl, C.fr2);
+  text('CREW', 396, 60, C.hi, C.blk);
+  if (!p.crew.length) text('Nobody yet. Recruit at 38+ affinity.', 396, 80, C.dim, C.blk);
+  p.crew.forEach((id, i) => {
+    const n = W.npcs[id]; if (!n) return;
+    const y = 80 + i * 20;
+    text(n.short, 396, y, hx(n.col), C.blk);
+    bar(500, y + 4, 140, 8, (n.loyal || 0) / 10, (n.loyal || 0) >= 8 ? C.grn : (n.loyal || 0) <= 2 ? C.red : C.amb);
+    text((n.loyal || 0) >= 8 ? 'LOYAL' : (n.loyal || 0) <= 2 ? 'SHAKY' : `${n.loyal}/10`, 650, y, C.dim, C.blk);
+  });
+  text('Hurt their people and they notice.', 396, 124, C.dim, C.blk);
+
+  rectF(394, 146, 348, 1, C.fr);
+  text(`STORIES (${W.arcsDone.length}/${CITIZENS.length})`, 396, 152, C.hi, C.blk);
+  const ids = CITIZENS.map(c => c.id).filter(id => ARCS[id]);
+  ids.forEach((id, i) => {
+    const col = i % 2, row = (i / 2) | 0;
+    const x = 396 + col * 176, y = 172 + row * 19;
+    const st = W.arcs[id] ? W.arcs[id].s : 0;
+    const tot = ARCS[id].beats.length;
+    const done = W.arcsDone.includes(id);
+    const ready = !done && GBD.currentBeat(W, id);
+    const n = W.npcs[id];
+    text(truncText(`${done ? '★' : ready ? '!' : '•'} ${n ? n.short : id}`, 120), x, y, done ? C.hi : ready ? C.grn : C.bone, C.blk);
+    text(done ? 'DONE' : `${st}/${tot}`, x + 164 - tw(done ? 'DONE' : `${st}/${tot}`), y, done ? C.hi : C.dim, C.blk);
+  });
+  text('! = they have something to tell you', 396, 430, C.dim, C.blk);
+
+  btn(14, 462, 140, 36, 'BACK [ESC]', () => UI.setMode('hub'), { col: C.amb });
+  text(truncText(UI.toast || 'Titles come from what you do, not what you say.', 580), 168, 472, C.bone, C.blk);
+}
+
+// ---- THIS YEAR: omens, the other hustler, the front ----
+function drawYear(UI) {
+  const W = UI.W, p = W.player;
+  drawBG('cg_front', frame);
+  dither(0, 42, 768, 470, C.ink, 0.8);
+  drawTopBar(W);
+
+  panel(14, 50, 356, 404, C.pnl, C.fr2);
+  text(`THIS YEAR: ${W.year || 2039}`, 28, 60, C.hi, C.blk);
+  let y = 86;
+  for (const o of GBW.omens(W)) {
+    text(o.name, 28, y, C.amb, C.blk);
+    y += 20 + 18 * drawWrapped(o.desc, 28, y + 20, 328, 3, C.bone, C.blk, 18) + 8;
+  }
+  text(`LITTLE THINGS SEEN THIS YEAR: ${W.deckSeen || 0}`, 28, y, C.dim, C.blk);
+  if (W.flags.c2_seen) text(`CITY TWO MENU STANDING: ${p.menu}`, 28, y + 20, p.menu >= 70 ? C.grn : p.menu >= 30 ? C.amb : C.red, C.blk);
+
+  const rv = W.rival, rd = rv && RIVALS[rv.id];
+  rectF(26, 300, 332, 1, C.fr);
+  text('THE OTHER HUSTLER', 28, 308, C.hi, C.blk);
+  if (rd) {
+    rectF(28, 330, 54, 66, C.pnl2);
+    frameR(28, 330, 54, 66, hx(rd.col));
+    if (rv.met) drawPortrait(rd.pic, 29, 331, { small: true });
+    else ctext('?', 354, C.dim, C.blk, 55);
+    text(rv.met ? rd.name : 'Somebody new', 92, 330, hx(rd.col), C.blk);
+    const st = rv.gone ? 'GONE. LEFT THE DISTRICT.' : rv.pact ? 'PARTNERS. YOU GET A CUT.' : rv.power >= 70 ? `OWNS ${LOC_MAP[rd.locs[0]].short}. PRICES UP THERE.` : `WORKS ${rd.locs.map(l => LOC_MAP[l].short).join(', ')}`;
+    text(truncText(st, 262), 92, 350, rv.gone ? C.grn : rv.power >= 70 ? C.red : C.bone, C.blk);
+    if (!rv.gone) { text('POWER', 92, 372, C.dim, C.blk); bar(150, 376, 200, 10, rv.power / 100, hx(rd.col)); }
+    text(`JOBS THEY TOOK: ${rv.stolen.length}`, 92, 392, C.dim, C.blk);
+  }
+  drawWrapped('Every job you finish is one they didn\'t get.', 28, 416, 328, 2, C.dim, C.blk, 18);
+
+  panel(378, 50, 376, 404, C.pnl, C.amb);
+  const f = W.front;
+  if (!f) {
+    text('NO FRONT CALLED', 392, 60, C.hi, C.blk);
+    drawWrapped('Fronts get called a week ahead: a sweep, a quota drive, a strike, a ration cut, a red night. People pick sides by who they love. You can pick one too.', 392, 90, 348, 6, C.bone, C.blk, 20);
+  } else {
+    const def = FRONTS.find(x => x.id === f.id);
+    const left = f.day - W.day;
+    text(def.name, 392, 60, C.hi, C.blk);
+    text(left > 0 ? `IN ${left} DAY${left > 1 ? 'S' : ''}` : 'TODAY', 740 - tw(left > 0 ? `IN ${left} DAY${left > 1 ? 'S' : ''}` : 'TODAY'), 60, C.red, C.blk);
+    const side = (k, ids, yy) => {
+      text(`${W.npcs[def[k]].short.toUpperCase()}: ${k === 'a' ? def.labelA : def.labelB}`, 392, yy, hx(W.npcs[def[k]].col), C.blk);
+      drawWrapped(ids.map(id => W.npcs[id].short).join(', ') || 'Nobody yet.', 392, yy + 20, 348, 4, C.bone, C.blk, 18);
+    };
+    side('a', f.A, 90);
+    side('b', f.B, 210);
+    text(f.side ? `YOU: WITH ${W.npcs[def[f.side]].short.toUpperCase()}` : 'YOU: NOT ON A SIDE', 392, 332, f.side ? C.grn : C.dim, C.blk);
+    btn(392, 360, 112, 28, `WITH ${W.npcs[def.a].short.toUpperCase()}`, () => UI.joinFront('a'), { sel: f.side === 'a', dis: left < 0 });
+    btn(510, 360, 112, 28, `WITH ${W.npcs[def.b].short.toUpperCase()}`, () => UI.joinFront('b'), { sel: f.side === 'b', dis: left < 0 });
+    btn(628, 360, 112, 28, 'STAY OUT', () => UI.joinFront('out'), { sel: !f.side, dis: left < 0 });
+    drawWrapped('Friends at 40+ affinity lean your way. Your crew follows you.', 392, 400, 348, 2, C.dim, C.blk, 18);
+  }
+
+  btn(14, 462, 140, 36, 'BACK [ESC]', () => UI.setMode('district'), { col: C.amb });
+  text(truncText(UI.toast || '', 590), 166, 472, C.cyn, C.blk);
 }
