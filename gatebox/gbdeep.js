@@ -89,7 +89,9 @@ const GBD = (() => {
     const p = W.player;
     if (p.auth < W.authY - 4) story(W, 'care');
     W.authY = p.auth;
-    const pool = W.today.filter(s => FACE_SHOW[s.k]);
+    // Face broadcasts from a basement in City One. City Two news doesn't reach him, except what you bring back.
+    const far = id => id && CITIZEN_MAP[id] && GBW.cityOf(CITIZEN_MAP[id].home) === 2;
+    const pool = W.today.filter(s => FACE_SHOW[s.k] && (s.k === 'road' || s.k === 'kfc' || !(far(s.a) || far(s.b))));
     pool.sort((x, y) => (SHOW_W[y.k] || 1) - (SHOW_W[x.k] || 1) || (R(W) - 0.5));
     const picked = [], used = new Set();
     for (const s of pool) {

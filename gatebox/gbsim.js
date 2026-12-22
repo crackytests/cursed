@@ -367,7 +367,7 @@ function npcRelationsFor(W, npcId) {
 function npcGreeting(W, npc) {
   const def = _CITIZEN_MAP[npc.id];
   if (npc.jailedDays > 0) return 'Caught in Spire holding. Got bail credits or a crowbar?';
-  if (npc.injuredDays > 0) return 'Still sore from that scrap in the tunnel... Marrow charged me forty credits for stitches.';
+  if (npc.injuredDays > 0) return GBW.cityOf(def.home) === 2 ? 'Still sore from that scrap. The franchise medic charged me for a bandage and a coupon.' : 'Still sore from that scrap in the tunnel... Marrow charged me forty credits for stitches.';
   if (npc.id === 'mercy') return GBD.mercyLine(W);
   const pr = npc.pRel;
   if (pr.tag === 'LOVER') return def.lines.lover;
@@ -426,9 +426,11 @@ function refreshBoard(W) {
   }
 
   // 3. Compliance Investigation / Audit (Linda-09 or Officer Gant)
-  if (hotNpcs.length) {
-    const suspect = simPick(W, hotNpcs);
-    const giver = simRng(W) < 0.6 ? W.npcs.linda : W.npcs.gant;
+  const giverA = simRng(W) < 0.6 ? W.npcs.linda : W.npcs.gant;
+  const suspects = hotNpcs.filter(n => n.id !== giverA.id);
+  if (suspects.length) {
+    const suspect = simPick(W, suspects);
+    const giver = giverA;
     pool.push({
       id: 'c' + (++W.contractSeq), kind: 'audit', faction: 'corp',
       giverId: giver.id, targetId: suspect.id, loc: suspect.loc,
@@ -600,6 +602,7 @@ function resolveContract(W, cid, method = 'standard') {
 function canDoActivity(W, actId) {
   const a = _ACT_MAP[actId]; if (!a) return { ok: false, reason: 'Unknown activity' };
   const p = W.player, s = effStats(W);
+  if (p.jailedDays > 0) return { ok: false, reason: 'In Spire holding' };
   if ((a.city || 1) !== GBW.cityOf(p.loc)) return { ok: false, reason: 'Other city' };
   if (a.pay < 0 && p.credits < -a.pay) return { ok: false, reason: `Need ${-a.pay} Cr` };
   if (a.cat === 'job' && a.loc) {
@@ -691,7 +694,18 @@ function runScheduleDay(W, schedIndex) {
   const actId = W.player.schedule[schedIndex % 7] || 'rest_bunk';
   const chk = canDoActivity(W, actId);
   const chosenId = chk.ok ? actId : (GBW.inC2(W) ? 'rest_blocks' : 'rest_bunk');
-  const r1 = executeActivity(W, chosenId, { silent: true, noAdvance: true });
+  let r1 = executeActivity(W, chosenId, { silent: true, noAdvance: true });
+  if (!r1.ok) {
+    // In holding, or can't even afford the rest: the day happens to you.
+    const p = W.player;
+    if (p.jailedDays > 0) r1 = { ok: true, name: 'Spire holding', payDelta: 0, statDeltas: {}, msg: 'Another day on a clean cot.' };
+    else {
+      const home = GBD.homeLoc(W);
+      if (GBW.cityOf(home) === GBW.cityOf(p.loc)) p.loc = home;
+      p.stress = simClamp(p.stress - 8, 0, 100);
+      r1 = { ok: true, name: 'Lay low (broke)', payDelta: 0, statDeltas: {}, msg: 'You lie down at home. It costs nothing. It feels like it.' };
+    }
+  }
   // Advance 1 full day (4 slots) of autonomous district simulation, checking for emergent drama at day's end
   advanceSlot(W, { skipEvent: true });
   advanceSlot(W, { skipEvent: true });
@@ -1159,7 +1173,7 @@ function tickNPCs(W) {
       shiftRel(W, a.id, b.id, 12, 14, 'LOVER');
       a.morale = simClamp(a.morale + 18, 0, 100);
       b.morale = simClamp(b.morale + 18, 0, 100);
-      pushWire(W, `${a.short} and ${b.short} were seen together under the ${_LOC_MAP[lid].short} lights. Like, together together.`, 'romance', lid);
+      pushWire(W, `${a.short} and ${b.short} were seen together under the ${_LOC_MAP[lid].short.replace(/^THE /, '')} lights. Like, together together.`, 'romance', lid);
       GBD.story(W, 'romance', a.id, b.id);
       pushRumor(W, `Word is ${a.short} and ${b.short} are secretly seeing each other.`, a.id, 1, a.faction, [a.id, b.id], W.player.loc === lid);
       continue;
@@ -1244,8 +1258,9 @@ function endOfDaySettlement(W) {
     p.jailedDays--;
     p.stress = simClamp(p.stress + 6, 0, 100);
     if (p.jailedDays === 0) {
-      p.loc = 'tenement';
-      pushWire(W, 'They let you out of holding. You walk home the long way.', 'corp');
+      const home = GBD.homeLoc(W);
+      p.loc = GBW.cityOf(home) === 1 ? home : 'baja';
+      pushWire(W, GBW.cityOf(home) === 1 ? 'They let you out of holding. You walk home the long way.' : 'They let you out of holding. You walk down to the Sluice. Home is up the interstate.', 'corp');
     }
   }
   if (W.district.lockdownDays > 0) W.district.lockdownDays--;
@@ -1305,8 +1320,10 @@ function endOfDaySettlement(W) {
     const fee = Math.min(p.credits, 55);
     p.credits -= fee;
     if (fee < 55) p.debt += (55 - fee);
-    p.loc = 'clinic';
-    pushWire(W, `You hit the floor. Marrow patched you up and charged ${fee} Cr. Rest, man. Before the pods decide for you.`, 'crime', 'clinic');
+    const c2 = GBW.inC2(W);
+    p.loc = c2 ? 'blocks' : 'clinic';
+    pushWire(W, c2 ? `You hit the floor. A franchise medic patched you up and billed 55 Cr${fee < 55 ? ', most of it to your tab' : ''}. Rest. Before the menu decides for you.`
+      : `You hit the floor. Marrow patched you up and charged 55 Cr${fee < 55 ? ', most of it on your tab' : ''}. Rest, man. Before the pods decide for you.`, 'crime', p.loc);
   }
   GBD.endOfDay(W);
   GBW.endOfDay(W);

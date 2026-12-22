@@ -854,4 +854,22 @@ test('A life on Gordita Boulevard: lease in City Two only, two friends there, an
   assert(S.eligibleEndings(W).includes('franchise'), 'ending opens');
 });
 
+test('Every box a player reads fits: greetings, places, endings, shop, last pages above choices', () => {
+  const fit = (t, px, n, lab) => assert(wrapT(t, px).length <= n, `${lab} (${wrapT(t, px).length}/${n}): ${String(t).slice(0, 60)}`);
+  const rumor = ' [RUMOR LEARNED: Linda-09 roughed up Kiki in BAJA SLUICE.]';
+  for (const c of D.CITIZENS) for (const t of [...Object.values(c.lines || {}), ...Object.values(c.talk || {})]) fit(t + rumor, 708, 4, c.id + ' greeting');
+  for (const l of D.LOCATIONS) { fit(l.desc, 210, 5, 'map ' + l.id); fit(l.desc, 728, 2, 'hub ' + l.id); }
+  for (const e of D.ENDINGS) { fit(e.summary, 312, 3, 'chronicle ' + e.id); fit('Path: ' + e.reqText, 312, 3, 'path ' + e.id); }
+  for (const o of D.ORIGINS) fit(o.desc, 222, 4, 'origin ' + o.id);
+  for (const h of D.HOUSING) fit(h.desc, 560, 2, 'housing ' + h.id);
+  for (const it of D.ITEMS) fit(it.desc, 580, 2, 'item ' + it.id);
+  const fill = t => String(t).replace(/\{\w\}/g, 'Linda-09');
+  const last = (id, sc) => {
+    const pg = sc.pages || [['', sc.body]], [sp, t] = pg[pg.length - 1];
+    fit(fill(t), 700, Math.floor((484 - (sc.choices || []).length * 26 - 294) / 20) - (sp ? 1 : 0), id + ' last page');
+  };
+  for (const [id, a] of Object.entries(G.ARCS)) for (const b of a.beats.flat()) last(id, b);
+  for (const c of [...G.DECK, ...G.ROAD, G.C2_ARRIVE, G.KFC_ARRIVE]) last(c.id || 'arrive', c);
+});
+
 console.log(`\nALL ${pass} HEADLESS CHECKS PASSED (0 FAIL)`);

@@ -111,7 +111,7 @@ const LOCATIONS = [
   {
     id: 'blocks', city: 2, name: 'Franchise Family Blocks', short: 'THE BLOCKS', tier: -1, mapX: 120, mapY: 340, bg: 'bg_blocks',
     owner: 'union', sec: 30, danger: 28,
-    desc: 'Worker housing made of retired drive-thru kiosks. Every window glows the same purple, except Lupe\'s, which glows like a kitchen.',
+    desc: 'Worker housing made of retired drive-thru kiosks. Every window glows the same purple, except Lupe\'s.',
     shop: ['house_salsa', 'rat_tin'],
     jobs: ['job_kitchen'], studies: [], rests: ['rest_blocks'],
   },
@@ -159,7 +159,7 @@ const ORIGINS = [
   },
   {
     id: 'runner', name: 'Sluice Gutter-Runner', tag: 'CRIME/NERVE', portrait: 'player_tech',
-    desc: 'You grew up running gordita crates through storm drains. Fast hands. Compliance has a folder on you.',
+    desc: 'You grew up running gordita crates through storm drains. Fast hands. Compliance has a folder.',
     credits: 125, debt: 90, home: 'capsule',
     stats: { grit: 24, chrome: 18, wit: 15, charm: 16, nerve: 28, sin: 26 },
     compliance: 28, heat: 18,
@@ -644,7 +644,7 @@ const CITIZENS = [
   {
     id: 'tama', name: 'Oba-chan Tama', short: 'Tama', age: 64, role: 'Mall Noodle & Rumor Matriarch', faction: 'union',
     home: 'mall', work: 'mall', hangout: 'mall', portrait: 'tama', col: '#f0b868',
-    traits: ['food', 'worker', 'shrewd'], likes: ['gordita_pack', 'mall_ramen', 'calm_stim'],
+    traits: ['food', 'worker', 'shrewd'], likes: ['gordita_pack', 'baja_blast', 'calm_stim'],
     ambition: { id: 'independent', title: 'Free Mall Charter', desc: 'Keep the counter hers. Not Vex\'s, not the Spire\'s. Hers, and then somebody she picks.' },
     credits: 390, debt: 15, salary: 52, rent: 45,
     stats: { grit: 26, chrome: 18, wit: 44, charm: 48, nerve: 36, sin: 8 },
@@ -934,7 +934,7 @@ const CITIZENS = [
   {
     id: 'lupe', name: 'Lupe Navarro', short: 'Lupe', age: 41, role: 'Unlicensed Home Cook', faction: 'crime',
     home: 'blocks', work: 'blocks', hangout: 'lot', portrait: 'lupe', col: '#f05838',
-    traits: ['food', 'bold', 'warm'], likes: ['rat_tin', 'house_salsa', 'gordita_pack'],
+    traits: ['food', 'bold', 'warm'], likes: ['rat_tin', 'baja_blast', 'gordita_pack'],
     ambition: { id: 'door', title: 'A Kitchen With a Door', desc: 'She cooks off-menu through a kiosk window at night. She wants a front door, a sign, and to be open in the daytime.' },
     credits: 120, debt: 80, salary: 40, rent: 30,
     stats: { grit: 32, chrome: 20, wit: 36, charm: 40, nerve: 44, sin: 30 },
@@ -1146,7 +1146,7 @@ const ENDINGS = [
   {
     id: 'conduit', title: 'GHOST IN THE CONDUIT', cg: 'bg_vault', col: '#58e8f8',
     reqText: 'Occult Rep >= 60, Wit >= 55, Bond >= 55 with Ghost or Face',
-    summary: 'Ghost\'s chalk and Face\'s signal, with you in the middle, turned the red thing in the wall into something like a radio.',
+    summary: 'Ghost\'s chalk, Face\'s signal, and you in the middle. The red thing in the wall is a radio now.',
     epilogue: 'The vault glows green and bone-white. The crack still hums, but now it hums in key. The mainframe can\'t tell where its code stops and the Undercity\'s ghosts start. When a TV flickers anywhere in City One, that\'s you, laughing. Ghost wants it noted that he did most of the math.',
   },
   {

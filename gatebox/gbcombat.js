@@ -291,10 +291,13 @@ function finishCombat(W, B, outcome) {
     if (fee < 45) p.debt += (45 - fee);
     p.hp = 38;
     p.stress = _clamp(p.stress + 18, 0, 100);
-    p.loc = 'clinic';
+    const c2 = GBW.inC2(W);
+    p.loc = c2 ? 'blocks' : 'clinic';
     if (foe) shiftPR(W, foe.id, -12, -10, 0);
-    pushW(W, `DEFEATED by ${foe ? foe.short : 'hostiles'}! Woke up on Dr. Marrow's table (-${fee} Cr).`, 'crime', 'clinic');
-    B.summary = `KNOCKED OUT! Dr. Marrow stitched you up for 45 Cr (woke at Ripper-Ward with 38 HP).`;
+    const tab = fee < 45 ? ', on your tab' : '';
+    pushW(W, `DEFEATED by ${foe ? foe.short : 'hostiles'}! Woke up ${c2 ? 'in a franchise first-aid booth' : 'on Dr. Marrow\'s table'} (45 Cr${tab}).`, 'crime', p.loc);
+    B.summary = c2 ? `KNOCKED OUT! A franchise medic patched you up for 45 Cr${tab} (woke at the Blocks with 38 HP).`
+      : `KNOCKED OUT! Dr. Marrow stitched you up for 45 Cr${tab} (woke at Ripper-Ward with 38 HP).`;
   }
 
   updCar(W);

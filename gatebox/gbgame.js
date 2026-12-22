@@ -206,8 +206,8 @@ const UI = {
     this.saveAuto();
   },
 
-  doActivity(actId) {
-    const res = executeActivity(this.W, actId);
+  doActivity(actId, here = false) {
+    const res = executeActivity(this.W, actId, { keepLoc: here });
     this.herePage = 0;
     this.setToast(res.msg, res.ok ? C.hi : C.red);
     gbsfx(res.ok ? (res.payDelta > 0 ? 'coin' : 'ok') : 'deny');
@@ -223,7 +223,7 @@ const UI = {
     this.schedRun = {
       idx: 0,
       timer: 10,
-      logs: ['Starting 7-Day Undercity Schedule...'],
+      logs: ['Starting the week...'],
       done: false,
     };
     gbsfx('ok');
