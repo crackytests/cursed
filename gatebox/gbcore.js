@@ -134,6 +134,7 @@ function blitEx(b, x, y, o = {}) {
       if (!v) continue;
       if (o.flash) v = mix(v, C.wht, 0.72);
       else if (o.dim) v = mix(v, C.blk, 0.55);
+      else if (o.shade) v = mix(v, C.ink, 0.8);
       FB[yy * FW + xx] = v;
     }
   }

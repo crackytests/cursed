@@ -525,7 +525,9 @@ function handleKeys() {
   // Pending combat via quick keys
   if (UI.W && UI.W.pendingCombat) {
     const B = UI.W.pendingCombat;
-    if (B.done && (KP.Enter || KP.Space || KP.Escape)) UI.finishSkirmish();
+    if (B.done) { if (KP.Enter || KP.Space || KP.Escape) UI.finishSkirmish(); return; }
+    const acts = ['strike', 'tech', 'parley', 'guard', 'patch', 'flee'];
+    for (let i = 0; i < 6; i++) if (KP['Digit' + (i + 1)] && !(i === 1 && B.allies[0].sp < 12)) { UI.doCombat(acts[i]); return; }
     return;
   }
 

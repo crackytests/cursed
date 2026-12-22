@@ -65,7 +65,7 @@ function startSkirmish(W, foeId, opts = {}) {
     const label = foeId === 'vex' ? 'Rust-Claw Enforcer' : 'Spire Riot Drone';
     foes.push({
       id: 'backup', side: 'e', npcId: null, name: label, short: foeId === 'vex' ? 'Ganger' : 'Riot-Unit',
-      portrait: foeId === 'vex' ? 'vex' : 'gant', col: '#a0a8b8',
+      portrait: foeId === 'vex' ? 'vex' : 'gant', shade: true, col: '#a0a8b8', // a nameless body in the boss's colors
       hp: 62, maxHp: 62, sp: 16, maxSp: 16,
       atk: 18, def: 12, tech: 14, nerve: 28,
       guard: false, stun: 0, flash: 0,
@@ -265,10 +265,11 @@ function finishCombat(W, B, outcome) {
     if (foe) {
       foe.credits = Math.max(0, foe.credits - loot);
       foe.injuredDays = 3;
-      foe.loc = 'clinic';
+      const c2foe = GBW.cityOf(foe.home) === 2;
+      if (!foe.jailedDays) foe.loc = c2foe ? foe.home : 'clinic';
       shiftPR(W, foe.id, -24, -18, 32);
       pushR(W, `${p.name} dropped ${foe.short} in a bloody ${_C_LOC[B.loc].short} brawl!`, foe.id, -1, 'crime', [foe.id], true);
-      pushW(W, `SKIRMISH WON: You defeated ${foe.short} (+${loot} Cr, +10 Heat). ${foe.short} sent to Ripper-Ward.`, 'crime', B.loc);
+      pushW(W, `SKIRMISH WON: You defeated ${foe.short} (+${loot} Cr, +10 Heat). ${foe.short} ${foe.jailedDays ? 'is back on a cot in holding' : GBW.cityOf(foe.home) === 2 ? 'limped home' : 'sent to Ripper-Ward'}.`, 'crime', B.loc);
     }
     B.summary = `VICTORY! Looted ${loot} Cr (+2 Grit, +2 Nerve, +10 Heat). ${foe ? foe.short + ' limped to Dr. Marrow\'s Clinic.' : ''}`;
   } else if (outcome === 'parley') {
@@ -292,11 +293,12 @@ function finishCombat(W, B, outcome) {
     p.hp = 38;
     p.stress = _clamp(p.stress + 18, 0, 100);
     const c2 = GBW.inC2(W);
-    p.loc = c2 ? 'blocks' : 'clinic';
+    if (!p.jailedDays) p.loc = c2 ? 'blocks' : 'clinic'; // in holding, the Spire medic does it
     if (foe) shiftPR(W, foe.id, -12, -10, 0);
     const tab = fee < 45 ? ', on your tab' : '';
-    pushW(W, `DEFEATED by ${foe ? foe.short : 'hostiles'}! Woke up ${c2 ? 'in a franchise first-aid booth' : 'on Dr. Marrow\'s table'} (45 Cr${tab}).`, 'crime', p.loc);
-    B.summary = c2 ? `KNOCKED OUT! A franchise medic patched you up for 45 Cr${tab} (woke at the Blocks with 38 HP).`
+    const where = p.jailedDays ? 'on a holding-cell cot' : c2 ? 'in a franchise first-aid booth' : 'on Dr. Marrow\'s table';
+    pushW(W, `DEFEATED by ${foe ? foe.short : 'hostiles'}! Woke up ${where} (45 Cr${tab}).`, 'crime', p.loc);
+    B.summary = p.jailedDays ? `KNOCKED OUT! The Spire medic billed 45 Cr${tab}. You're still in holding (38 HP).` : c2 ? `KNOCKED OUT! A franchise medic patched you up for 45 Cr${tab} (woke at the Blocks with 38 HP).`
       : `KNOCKED OUT! Dr. Marrow stitched you up for 45 Cr${tab} (woke at Ripper-Ward with 38 HP).`;
   }
 

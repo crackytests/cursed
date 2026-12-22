@@ -874,7 +874,7 @@ const CITIZENS = [
   },
   // ---------------- [NEW] CITY TWO (up Interstate 80) ----------------
   {
-    id: 'della', name: 'Della Tri', short: 'Della', age: 9, role: 'District Manager Android', faction: 'corp',
+    id: 'della', name: 'Della Tri', short: 'Della', age: 0 /* switched on nine years ago */, role: 'District Manager Android', faction: 'corp',
     home: 'window', work: 'window', hangout: 'boulevard', portrait: 'della', col: '#c890f0',
     traits: ['android', 'anxious', 'kind'], likes: ['combo_box', 'espresso', 'leno_vhs'],
     ambition: { id: 'onememo', title: 'One Memo', desc: 'Three owners send her three memos a day. She would like, once, to get a memo she wrote herself.' },
@@ -1139,7 +1139,7 @@ const ENDINGS = [
   },
   {
     id: 'guildmaster', title: 'PILLAR OF THE BURIED MALL', cg: 'bg_mall', col: '#f0a030',
-    reqText: 'Union Rep >= 60, Owned Storefront+, Debt == 0, Heat < 30',
+    reqText: 'Union Rep >= 60, a City One home above the Capsule, Debt == 0, Heat < 30',
     summary: 'Wages paid, debts cleared, neighbors covered. You made a basement into a neighborhood.',
     epilogue: 'Tama gives you the spare key to the atrium shutters and goes to bed early for the first time in thirty years. Kuroda\'s charter is on the wall. Yoko\'s grid keeps the lights on even when somebody upstairs gets annoyed. It stops feeling like leftovers. It starts feeling like home.',
   },

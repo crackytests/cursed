@@ -34,7 +34,7 @@ function install() {
     (L.strs[m] = L.strs[m] || {})[s] = 1;
     if (/undefined|NaN|\[object|\bnull\b|\{[A-Z]\}|\$[A-Z]|Infinity/.test(s)) note('token', s);
     const w = tw(s);
-    if (x + w > 768 || x < 0 || y < 0 || y > 500) note('offscreen', `${s} @${x},${y} w${w}`);
+    if (x + w > 758 || x < 0 || y < 0 || y > 500) note('offscreen', `${s} @${x},${y} w${w}`);
     return T.apply(this, arguments);
   };
   const DW = window.drawWrapped;

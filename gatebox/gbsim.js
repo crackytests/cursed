@@ -88,9 +88,24 @@ function getRel(W, a, b) {
   return W.rel[k];
 }
 
+// Two citizens can fall for each other only if both are grown humans within fifteen years.
+function ageOk(a, b) {
+  const x = _CITIZEN_MAP[a].age, y = _CITIZEN_MAP[b].age;
+  return x >= 18 && y >= 18 && x < 99 && y < 99 && Math.abs(x - y) <= 15 && !_CITIZEN_MAP[a].fixed && !_CITIZEN_MAP[b].fixed;
+}
+
+// Who someone is with: 'P' for you, a citizen id, or null.
+function partnerOf(W, id) {
+  if (W.player.lover === id) return 'P';
+  for (const [k, r] of Object.entries(W.rel)) if (r.tag === 'LOVER') { const [x, y] = k.split(':'); if (x === id) return y; if (y === id) return x; }
+  return null;
+}
+
 function shiftRel(W, a, b, dAff, dTrust = 0, forceTag = null) {
   const r = getRel(W, a, b);
-  r.aff = simClamp(r.aff + dAff, -100, 100);
+  // Feelings move slower the stronger they already are, so a year doesn't pin everybody at +-100.
+  if (dAff * r.aff > 0) dAff *= Math.max(0.15, 1 - Math.abs(r.aff) / 110);
+  r.aff = simClamp(Math.round(r.aff + dAff), -100, 100);
   r.trust = simClamp(r.trust + dTrust, 0, 100);
   r.tag = forceTag || tagFromRel(r.aff, r.trust, 0, r.tag);
   return r;
@@ -369,14 +384,20 @@ function npcGreeting(W, npc) {
   if (npc.jailedDays > 0) return 'Caught in Spire holding. Got bail credits or a crowbar?';
   if (npc.injuredDays > 0) return GBW.cityOf(def.home) === 2 ? 'Still sore from that scrap. The franchise medic charged me for a bandage and a coupon.' : 'Still sore from that scrap in the tunnel... Marrow charged me forty credits for stitches.';
   if (npc.id === 'mercy') return GBD.mercyLine(W);
-  const pr = npc.pRel;
-  if (pr.tag === 'LOVER') return def.lines.lover;
-  if (pr.aff <= -30) return def.lines.rival;
+  const pr = npc.pRel, T = (typeof TALK !== 'undefined' && TALK[npc.id]) || {};
+  // Same slot, same line (the screen redraws); every slot moves one along, so chatting walks the whole pool.
+  const turn = list => list[(W.day * 4 + W.slot) % list.length];
+  const tier = pr.tag === 'LOVER' ? 'lover' : pr.aff <= -30 ? 'rival' : pr.aff >= 50 ? 'ally' : pr.aff >= 18 ? 'warm' : 'stranger';
+  const opts = [def.lines[tier], ...(T[tier] || [])];
+  if (tier === 'lover' || tier === 'rival') return turn(opts);
   const st = def.talk && def.talk[npc.mood.toLowerCase()];
-  if (st && (W.day + W.slot) % 2 === 0) return st;
-  if (pr.aff >= 50) return def.lines.ally;
-  if (pr.aff >= 18) return def.lines.warm;
-  return def.lines.stranger;
+  if (st) opts.push(st, st);
+  if (W.slot === 3 && T.night) opts.push(T.night, T.night);
+  for (const [id, t] of Object.entries(T.about || {})) {
+    const o = W.npcs[id];
+    if (o && o.loc === npc.loc && !o.jailedDays) opts.push(t, t);
+  }
+  return turn(opts);
 }
 
 function itemPrice(W, itemId, locId, selling = false) {
@@ -881,6 +902,12 @@ function socialAction(W, npcId, verb, extra = null) {
       shiftPlayerRel(W, ex.id, -35, -30, 0, 'RIVAL');
       pushRumor(W, `${p.name} broke ${ex.short}'s heart for ${n.short}!`, npcId, -1, n.faction, [ex.id, npcId], true);
     }
+    const was = partnerOf(W, npcId);
+    if (was && was !== 'P' && W.npcs[was]) {
+      shiftRel(W, npcId, was, -30, -20, 'STRANGER');
+      getRel(W, npcId, was).tag = tagFromRel(getRel(W, npcId, was).aff, getRel(W, npcId, was).trust, 0, null);
+      pushWire(W, `${n.short} ended things with ${W.npcs[was].short}. Everybody has an opinion about why. Most of them say your name.`, 'romance', p.loc);
+    }
     p.lover = npcId;
     shiftPlayerRel(W, npcId, 16, 18, 0, 'LOVER');
     p.stress = simClamp(p.stress - 22, 0, 100);
@@ -905,6 +932,7 @@ function socialAction(W, npcId, verb, extra = null) {
   }
 
   if (verb === 'confront') {
+    if (n.jailedDays > 0) return { ok: false, msg: `${n.short} is behind the holding-cell door. Not here.` };
     shiftPlayerRel(W, npcId, -20, -15);
     return { ok: true, startCombat: npcId, msg: `You step into ${n.short}'s path — fight starts!` };
   }
@@ -1169,7 +1197,7 @@ function tickNPCs(W) {
     }
 
     // Case E: Romance Formation!
-    if (rel.aff >= 62 && rel.tag !== 'LOVER' && a.id !== 'face' && b.id !== 'face' && a.id !== 'tama' && b.id !== 'tama' && simRng(W) < 0.18) {
+    if (rel.aff >= 62 && rel.tag !== 'LOVER' && a.id !== 'face' && b.id !== 'face' && a.id !== 'tama' && b.id !== 'tama' && !partnerOf(W, a.id) && !partnerOf(W, b.id) && ageOk(a.id, b.id) && simRng(W) < 0.18) {
       shiftRel(W, a.id, b.id, 12, 14, 'LOVER');
       a.morale = simClamp(a.morale + 18, 0, 100);
       b.morale = simClamp(b.morale + 18, 0, 100);
@@ -1321,8 +1349,10 @@ function endOfDaySettlement(W) {
     p.credits -= fee;
     if (fee < 55) p.debt += (55 - fee);
     const c2 = GBW.inC2(W);
-    p.loc = c2 ? 'blocks' : 'clinic';
-    pushWire(W, c2 ? `You hit the floor. A franchise medic patched you up and billed 55 Cr${fee < 55 ? ', most of it to your tab' : ''}. Rest. Before the menu decides for you.`
+    if (!p.jailedDays) p.loc = c2 ? 'blocks' : 'clinic';
+    const tabS = fee < 55 ? ', most of it to your tab' : '';
+    if (p.jailedDays) pushWire(W, `You hit the floor of the holding cell. The Spire medic took 55 Cr${tabS} and said "drink water." Rest.`, 'corp', p.loc);
+    else pushWire(W, c2 ? `You hit the floor. A franchise medic patched you up and billed 55 Cr${fee < 55 ? ', most of it to your tab' : ''}. Rest. Before the menu decides for you.`
       : `You hit the floor. Marrow patched you up and charged 55 Cr${fee < 55 ? ', most of it on your tab' : ''}. Rest, man. Before the pods decide for you.`, 'crime', p.loc);
   }
   GBD.endOfDay(W);
@@ -1751,7 +1781,7 @@ function eligibleEndings(W) {
   if (p.rep.corp >= 65 && p.compliance >= 75 && p.credits >= 900) out.push('executive');
   const rebelAllies = Object.values(W.npcs).filter(n => n.faction === 'rebel' && n.pRel.aff >= 45).length;
   if (p.rep.rebel >= 65 && (W.district.unrest >= 55 || rebelAllies >= 2)) out.push('revolution');
-  if (p.rep.union >= 60 && p.home !== 'capsule' && p.debt === 0 && p.heat < 30) out.push('guildmaster');
+  if (p.rep.union >= 60 && p.home !== 'capsule' && GBW.cityOf(GBD.homeLoc(W)) === 1 && p.debt === 0 && p.heat < 30) out.push('guildmaster');
   if (p.rep.occult >= 60 && s.wit >= 55 && (W.npcs.ghost.pRel.aff >= 55 || W.npcs.face.pRel.aff >= 55)) out.push('conduit');
   if (W.npcs.kiki.pRel.aff >= 65 && p.credits >= 550 && s.nerve >= 45) out.push('border_runner');
   const c2friends = Object.values(W.npcs).filter(n => GBW.cityOf(n.home) === 2 && n.pRel.aff >= 50).length;
@@ -1785,6 +1815,13 @@ function deserializeWorld(raw) {
   const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
   if (!obj || !obj.player || !obj.npcs) return null;
   GBD.ensure(obj);
+  // Older saves could pile up couples; keep each person's strongest one that's allowed.
+  const taken = new Set([obj.player.lover]);
+  for (const [k, r] of Object.entries(obj.rel).filter(([, r]) => r.tag === 'LOVER').sort((x, y) => y[1].aff - x[1].aff)) {
+    const [x, y] = k.split(':');
+    if (taken.has(x) || taken.has(y) || !_CITIZEN_MAP[x] || !_CITIZEN_MAP[y] || !ageOk(x, y)) r.tag = tagFromRel(r.aff, r.trust, 0, null);
+    else { taken.add(x); taken.add(y); }
+  }
   updatePlayerCareer(obj);
   return obj;
 }

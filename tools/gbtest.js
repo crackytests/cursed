@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 // Load the game exactly like the browser does: plain scripts sharing one global scope.
 const ctx = { console, Math, JSON, Date };
 vm.createContext(ctx);
-for (const f of ['gbdata.js', 'gbsim.js', 'gbstory.js', 'gbdeep.js', 'gbstory2.js', 'gbwide.js', 'gbcombat.js']) {
+for (const f of ['gbdata.js', 'gbsim.js', 'gbstory.js', 'gbdeep.js', 'gbstory2.js', 'gbtalk.js', 'gbwide.js', 'gbcombat.js']) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'gatebox', f), 'utf8'), ctx, { filename: f });
 }
 const D = vm.runInContext('({ ORIGINS, LOCATIONS, LOC_MAP, CITIZENS, CITIZEN_MAP, ITEMS, ITEM_MAP, ACTIVITIES, ACT_MAP, HOUSING, ENDINGS, FACTIONS })', ctx);
@@ -870,6 +870,45 @@ test('Every box a player reads fits: greetings, places, endings, shop, last page
   };
   for (const [id, a] of Object.entries(G.ARCS)) for (const b of a.beats.flat()) last(id, b);
   for (const c of [...G.DECK, ...G.ROAD, G.C2_ARRIVE, G.KFC_ARRIVE]) last(c.id || 'arrive', c);
+});
+
+test('Every citizen is whole: role, real faction, real places, a combat block, all five lines', () => {
+  for (const c of D.CITIZENS) {
+    for (const k of ['name', 'short', 'role', 'bio', 'portrait', 'col']) assert(c[k], `${c.id}.${k}`);
+    assert(D.FACTIONS[c.faction], `${c.id} faction ${c.faction}`);
+    for (const l of [c.home, c.work, c.hangout, ...c.schedule]) assert(D.LOC_MAP[l], `${c.id} place ${l}`);
+    assert(c.combat && c.combat.hp > 0 && c.combat.skill, `${c.id} combat`);
+    for (const k of ['stranger', 'warm', 'ally', 'rival', 'lover']) assert(c.lines[k], `${c.id}.lines.${k}`);
+    for (const i of c.likes) assert(D.ITEM_MAP[i], `${c.id} likes ${i}`);
+  }
+});
+
+test('More to say: every citizen has extra lines that fit, name real neighbors, and rotate', () => {
+  const T = vm.runInContext('TALK', ctx);
+  const rumor = ' [RUMOR LEARNED: Linda-09 roughed up Kiki in BAJA SLUICE.]';
+  for (const c of D.CITIZENS) {
+    if (c.id === 'mercy') continue;
+    const t = T[c.id];
+    assert(t, `${c.id} has more lines`);
+    for (const k of ['stranger', 'warm', 'ally', 'lover', 'rival']) assert(t[k] && t[k].length, `${c.id}.${k}`);
+    for (const id of Object.keys(t.about || {})) {
+      assert(D.CITIZEN_MAP[id] && id !== c.id, `${c.id} talks about ${id}`);
+      assert.strictEqual(G.GBW.cityOf(D.CITIZEN_MAP[id].home), G.GBW.cityOf(c.home), `${c.id} and ${id} live in the same city`);
+    }
+    const all = [...['stranger', 'warm', 'ally', 'lover', 'rival'].flatMap(k => t[k]), t.night, ...Object.values(t.about || {})].filter(Boolean);
+    for (const line of all) assert(wrapT(line + rumor, 708).length <= 4, `${c.id} line too long: ${line.slice(0, 50)}`);
+  }
+  // Ten chats with Kiki in a row: at least five different things said, no line twice in a row
+  const W = S.createWorld({ seed: 70 });
+  const k = W.npcs.kiki; W.player.loc = k.loc; k.pRel.aff = 30;
+  const said = [];
+  for (let i = 0; i < 10; i++) { W.player.loc = k.loc; said.push(S.socialAction(W, 'kiki', 'chat').msg); k.pRel.aff = 30; }
+  assert(new Set(said).size >= 5, `variety: ${new Set(said).size}`);
+  for (let i = 1; i < said.length; i++) assert.notStrictEqual(said[i], said[i - 1], 'no repeat back to back');
+  // Someone standing next to you gets mentioned
+  let hit = false;
+  for (let i = 0; i < 16 && !hit; i++) { S.advanceSlot(W, { skipEvent: true }); W.npcs.gant.loc = k.loc = W.player.loc; W.npcs.gant.jailedDays = 0; W.pendingEvent = null; hit = /Gant.s pretending/.test(vm.runInContext("npcGreeting", ctx)(W, k)); }
+  assert(hit, 'Kiki mentions Gant when he is there');
 });
 
 console.log(`\nALL ${pass} HEADLESS CHECKS PASSED (0 FAIL)`);

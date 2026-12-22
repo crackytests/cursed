@@ -107,11 +107,11 @@ function drawHelp(UI) {
         'Everybody has a job, a wallet, debts, a schedule, something they want, and an',
         'opinion of you and of everybody else.',
         '',
-        '• FREE ROAM: Travel across 8 vertical districts (Sub-Conduit Vault to Spire Gate),',
+        '• FREE ROAM: Travel 8 districts, from the Sub-Conduit Vault up to Spire Gate,',
         '  talk/gossip/gift/bribe/extort/recruit/romance residents, work shifts, or take',
         '  dynamic contracts tied to who is actually broke, wanted, or ambitious.',
         '• Riots, sweeps, pleas and fights come out of what people actually do all day.',
-        '  Nothing is on rails. Mostly nothing. Everybody has a story if you stick around.',
+        '  Nothing is on rails. Mostly. Everybody has a story if you stick around.',
       ],
     },
     {
@@ -140,8 +140,9 @@ function drawHelp(UI) {
         '• MERCY-09: Your capsule comes with a care unit. She\'ll decide things for you.',
         '  It\'s easier. Every time she does, AUTHORSHIP drops and she hides more of',
         '  your options. PUSH BACK to see them. Whether that matters is up to you.',
-        '• JOBS: When you turn in a contract, pick how. Scout, pay off, cover, or sell out.',
-        '• WANTED at 70 Heat: Spire places won\'t serve you. BARRED at -30 rep, same deal.',
+        '• JOBS: When you turn in a contract, pick how: scout, pay, cover, or sell out.',
+        '• WANTED at 70 Heat: corp-run places won\'t serve or hire you. BARRED: the',
+        '  same, anywhere whose owner has you at -30 rep or worse.',
       ],
     },
     {
@@ -166,10 +167,12 @@ function drawHelp(UI) {
         '  3. REVOLUTIONARY: Print flyers, spark riots, wake the Middle Layer sleepers.',
         '  4. CORPORATE EXECUTIVE: Keep Compliance spotless, climb into Linda\'s Spire.',
         '  5. CONDUIT MYSTIC: Master occult math with Spooky Ghost & Original Face.',
+        '  6. THE ROAD: Ride shotgun with Kiki, or move up the interstate for good.',
         '',
         'Check DISTRICT -> LIFE LEGACY & ENDINGS anytime to seal one you qualify for, or',
         'survive Year 2039 (336 days) and keep playing forever in Endless Sandbox!',
-        'Keys: 1-0 bottom bar · P push back · M ask Mercy · ESC back · F fullscreen.',
+        'Keys: 1-0 bottom bar & choices · 1-6 in fights · P push back · M ask Mercy',
+        '      ESC back · F fullscreen.',
       ],
     },
   ];
@@ -435,7 +438,8 @@ function drawNPC(UI) {
 
   // Right Citizen Living Dossier
   panel(208, 52, 544, 224, C.pnl, C.fr2);
-  text(truncText(n.age ? `${n.name} (${n.age})` : n.name, 232), 222, 62, hx(n.col), C.blk);
+  const age = (CITIZEN_MAP[n.id] || n).age; // data, not the save, so old saves pick up fixes
+  text(truncText(age ? `${n.name} (${age})` : n.name, 232), 222, 62, hx(n.col), C.blk);
   const fac = FACTIONS[n.faction];
   const facBadge = `[${fac.name.toUpperCase()}]`;
   text(facBadge, 740 - tw(facBadge), 62, hx(fac.col), C.blk);
@@ -481,7 +485,7 @@ function drawNPC(UI) {
   panel(16, 280, 736, 86, C.pnl, C.amb);
   text(n.name.toUpperCase(), 30, 285, hx(n.col), C.blk);
   let say = UI.npcMsg || npcGreeting(W, n);
-  if (say.startsWith(n.short + ': "')) say = say.slice(n.short.length + 2).replace(/"( \[|$)/, '$1');
+  if (say.startsWith(n.short + ': "')) say = say.slice(n.short.length + 3).replace(/"( \[| \(|$)/, '$1');
   drawWrapped(say, 30, 302, 708, 4, C.bone, C.blk, 16);
 
   // Bottom Social Action Grid OR Gift Sub-picker
@@ -1094,7 +1098,7 @@ function drawCombat(UI) {
     const x = 588 - i * 136, y = 76;
     if (e.flash > 0) e.flash--;
     drawPortrait(e.portrait, x, y, {
-      flip: true, dim: e.hp <= 0, flash: e.flash > 0,
+      flip: !e.shade, shade: e.shade, dim: e.hp <= 0, flash: e.flash > 0,
       clip: { x: x, y: y, w: 158, h: 148 },
     });
     if (e.hp > 0) addHot(x, y, 134, 204, () => { B.targetIdx = i; });
@@ -1123,9 +1127,11 @@ function drawCombat(UI) {
   if (B.done) {
     drawWrapped(B.summary, 28, 326, 384, 4, C.hi, C.blk, 20);
   }
-  B.log.slice(0, B.done ? 4 : 8).forEach((ln, i) => {
-    const yy = (B.done ? 412 : 324) + i * 20;
-    text(truncText(ln, 386), 28, yy, i === 0 ? C.bone : C.dim, C.blk);
+  // Newest first, wrapped, until the panel is full
+  let row = 0;
+  const rows = B.done ? 4 : 8, y0 = B.done ? 412 : 324;
+  B.log.forEach((ln, i) => {
+    wrapT(ln, 374).forEach((part, j) => { if (row < rows) text(part, 28 + (j ? 12 : 0), y0 + 20 * row++, i === 0 ? C.bone : C.dim, C.blk); });
   });
 
   // Bottom Right: Tactical Commands
@@ -1138,12 +1144,12 @@ function drawCombat(UI) {
 
   const pl = B.allies[0];
   text(`COMMANDS (${pl.short} SP: ${pl.sp}/${pl.maxSp})`, 448, 300, C.hi, C.blk);
-  btn(446, 326, 144, 46, 'STRIKE', () => UI.doCombat('strike'), { col: C.hi });
-  btn(598, 326, 144, 46, 'CHROME (12SP)', () => UI.doCombat('tech'), { col: C.cyn, dis: pl.sp < 12 });
-  btn(446, 380, 144, 46, 'PARLEY / TALK', () => UI.doCombat('parley'), { col: C.grn });
-  btn(598, 380, 144, 46, 'GUARD (+SP)', () => UI.doCombat('guard'), { col: C.blu });
-  btn(446, 434, 144, 46, 'PATCH / HEAL', () => UI.doCombat('patch'), { col: C.mag });
-  btn(598, 434, 144, 46, 'FLEE ALLEY', () => UI.doCombat('flee'), { col: C.dim });
+  btn(446, 326, 144, 46, '[1] STRIKE', () => UI.doCombat('strike'), { col: C.hi });
+  btn(598, 326, 144, 46, '[2] CHROME 12SP', () => UI.doCombat('tech'), { col: C.cyn, dis: pl.sp < 12 });
+  btn(446, 380, 144, 46, '[3] PARLEY', () => UI.doCombat('parley'), { col: C.grn });
+  btn(598, 380, 144, 46, '[4] GUARD +SP', () => UI.doCombat('guard'), { col: C.blu });
+  btn(446, 434, 144, 46, '[5] PATCH', () => UI.doCombat('patch'), { col: C.mag });
+  btn(598, 434, 144, 46, '[6] FLEE', () => UI.doCombat('flee'), { col: C.dim });
 }
 
 // ---- 16. Ending Epilogue Screen ----

@@ -211,10 +211,13 @@ The idea: make the people deeper before making the map bigger. New citizens are 
 - `gatebox/gbdeep.js`: rules (`GBD.*`).
 - `gatebox/gbstory2.js`: phase 3–4 content (City Two arcs, omens, rivals, deck, fronts, road).
 - `gatebox/gbwide.js`: phase 3–4 rules (`GBW.*`): year, rival, deck, fronts, road, City Two board and allotment.
+- `gatebox/gbtalk.js`: `TALK`, extra things people say (more per tier, a 1 AM line, lines about a neighbor standing there). `npcGreeting` rotates the pool by time slot.
+- Relationships: one partner each (you count), citizen couples need two adults within 15 years (androids and Mercy don't pair up), feelings soft-cap near the ends. Old saves are cleaned up on load.
 - Hooks in `gbsim.js` / `gbcombat.js`.
 - Screens in `gbview.js` (event pages, WHAT CHANGED card, FACE AT 1AM, approach picker, YOU).
 - Old saves are upgraded on load by `GBD.ensure`.
 - Art wave 4 (`tools/gbgen.js`): `p_rosa`, `p_dez`, `p_mercy`, `bg_tenement_care`, `cg_broadcast` (Face from `ref/old-face.webp`), `cg_pod_wake`, `cg_kitchen`, `cg_witness`.
 - Verify:
-  - `node tools/gbtest.js`: 31 checks. Every story (25) can be seen to its end; text fits; tiers, rent, sleepers, WANTED, loyalty, save upgrade; 720 sim days; omens, rival, deck, fronts, both road trips, KFC, the franchise ending.
+  - `node tools/gbtest.js`: 34 checks. Every story (25) can be seen to its end; text fits (every box a player reads); tiers, rent, sleepers, WANTED, loyalty, save upgrade; 720 sim days; omens, rival, deck, fronts, both road trips, KFC, the franchise ending; citizen data whole; extra dialogue fits and rotates.
+  - `node tools/gbplaytest.js steps=5000 runs=3 shots=1`: Chromium bot that plays like a person and logs every drawn string; flags cut text, bad tokens, page errors.
   - `node tools/gbbrowser.js`: Chromium, 40 shots in `gatebox/shots/` (25–40 are phases 3–4).
