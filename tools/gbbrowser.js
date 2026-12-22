@@ -348,8 +348,58 @@ fs.mkdirSync(SHOTS, { recursive: true });
   assert.strictEqual(await page.evaluate(() => UI.mode), 'ending');
   await shot('13_ending.png');
 
+  // Phase 5: everybody lives here
+  await page.evaluate(() => { const m = loadMeta(); m.lives = ['kiki', 'face', 'mercy', 'della', 'tama']; store(META_KEY, m); UI.openCreate(); });
+  await page.waitForTimeout(150);
+  await shot('41_create_lives_button.png');
+  await clickG(309, 473);
+  assert.strictEqual(await page.evaluate(() => UI.mode), 'lives');
+  await page.evaluate(() => { UI.lifeSel = 'kiki'; });
+  await shot('42_lives_kiki.png');
+  await page.evaluate(() => { UI.lifeSel = 'gant'; });
+  await shot('43_lives_locked.png');
+  await clickG(612, 473);
+  assert.strictEqual(await page.evaluate(() => UI.mode), 'lives', 'a locked life does not start');
+  await page.evaluate(() => { UI.lifeSel = 'kiki'; });
+  await clickG(612, 473);
+  assert.strictEqual(await page.evaluate(() => G.player.lifeId), 'kiki');
+  assert(await page.evaluate(() => !G.npcs.kiki && G.pendingEvent && G.pendingEvent.id === 'life_intro'), 'Kiki is you');
+  await evShot('44_life_intro.png');
+  await clear();
+  await page.evaluate(() => { G.player.loc = 'baja'; UI.setMode('hub'); });
+  await page.waitForTimeout(150);
+  await shot('45_life_hub_role.png');
+  await clickG(126, 230);
+  assert(await page.evaluate(() => G.pendingEvent && G.pendingEvent.kind === 'role'), 'the role button opens a role scene');
+  await evShot('46_role_scene.png');
+  await page.evaluate(() => UI.chooseEvent(1));
+  await shot('47_role_after.png');
+  await clear();
+  assert(await page.evaluate(() => GBL.canRole(G).ok === false), 'once a day');
+  await page.evaluate(() => { UI.setMode('citizens'); UI.citTab = 'list'; });
+  await page.waitForTimeout(150);
+  await shot('48_life_citizens.png');
+  for (const [id, n] of [['face', '49_face_hub.png'], ['mercy', '50_mercy_hub.png'], ['della', '51_della_hub.png']]) {
+    await page.evaluate(id => { UI.startLife(id); }, id);
+    await clear();
+    await page.evaluate(() => { G.player.loc = GBL.life(G).at; UI.setMode('hub'); });
+    await page.waitForTimeout(150);
+    await shot(n);
+  }
+  await page.evaluate(() => { G.player.lifeProg = 100; G.player.lifeOffered = null; G.pendingEvent = null; rollEmergentEvent(G); });
+  assert(await page.evaluate(() => G.pendingEvent && G.pendingEvent.id === 'life_done'), 'Della\'s memo comes true');
+  await evShot('52_life_done.png');
+  await page.evaluate(() => UI.chooseEvent(0));
+  await page.waitForTimeout(150);
+  assert.strictEqual(await page.evaluate(() => UI.mode), 'ending');
+  await shot('53_life_ending.png');
+  await page.evaluate(() => UI.setMode('chronicle'));
+  await page.waitForTimeout(150);
+  await shot('54_chronicle_lives.png');
+  assert(await page.evaluate(() => loadMeta().endings.includes('life_della')), 'the life is recorded');
+
   assert.strictEqual(errs.length, 0, 'Expected zero page/console errors, got: ' + errs.join(' | '));
-  console.log('\nBROWSER E2E & VISUAL VERIFICATION ALL PASS (0 ERRORS, 40 SHOTS IN gatebox/shots/)');
+  console.log('\nBROWSER E2E & VISUAL VERIFICATION ALL PASS (0 ERRORS, 54 SHOTS IN gatebox/shots/)');
   await browser.close();
 })().catch(e => {
   console.error('BROWSER AUDIT FAILED:', e);

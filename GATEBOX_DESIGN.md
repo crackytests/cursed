@@ -185,32 +185,22 @@ The idea: make the people deeper before making the map bigger. New citizens are 
 - **The chicken city.** Tico drives you from Lot 3 (two legs) to test Face's microwave-chicken rumor. The fryers are on the floor with everyone. The microwave is upstairs on the executives' sky-bridge.
 - Art wave 5 (`tools/gbgen.js wave=5`, 18 images): seven backgrounds, `cg_kfc_city`, `cg_front`, six citizen portraits and three rival portraits.
 
-### Phase 5: Everybody Lives Here (Taikō Risshiden-style, designed; tracking is live)
-- Every finished story unlocks that citizen as a playable life. The title screen already counts STORIES SEEN (`meta.lives`).
-- Playing as X means:
-  - X is removed from `W.npcs`, and `pRel` is seeded from X's own row of the social web.
-  - X keeps their home, job, wallet, debts and ambition.
-  - X gets role commands in place of the generic dock, for example:
-    - Kiki: RUN CONVOY
-    - Linda-09: a DESK of petitions to approve
-    - Gant: PATROL / LOOK AWAY
-    - Tama: the COUNTER
-    - Marrow: SURGERY
-    - Face: BROADCAST (you write the show)
-    - Ghost: CHALK
-    - Yoko: the GRID
-    - Niko: SPLICE
-    - Hector: AUDIT
-    - Rosa: the KITCHEN
-    - Dez: being nobody
-    - Mercy: deciding for someone else
-- Prep before Phase 5: make every hardcoded `W.npcs.<id>` lookup in `gbsim.js` (board givers, riot/sweep speakers, milestones) null-safe.
+### Phase 5: Everybody Lives Here (Taikō Risshiden-style, built)
+- Seeing a citizen's story through (meta `lives`) unlocks their life. NEW GAME -> LIVE AS SOMEBODY opens a 5×5 picker (locked lives are silhouettes). `?alllives` in the URL unlocks all 25 for testing.
+- Playing as X (`createWorld({ lifeId })`, `GBL.setup`):
+  - X is removed from `W.npcs`; everybody's `pRel` comes from X's row of the web (a LOVER becomes your partner), then that row is deleted. `GBD.ensure` and `GBW.ensure` never re-add X.
+  - X's home (life homes for the Sluice, Vault, clinic and window, hidden from the market), wallet, debt, stats, +40 rep with their own faction, a week built around their job, and their role as career title. City Two people start in City Two, already registered.
+  - Mercy starts free (no ASK MERCY); Face has no 1 AM show (you are the show); Kiki drives her own van for free with a neighbor riding shotgun; Tico skips the KFC truck.
+- Role command: once a day at their place, `★ <CMD>` in LOCAL ACTIONS (shows ambition %). It costs a slot and opens one of three role scenes (`LIVES[id].jobs`, kind `role`). Choices carry `fx.amb` (scaled ×0.6 in `GBL.fx`); a life takes about 20–35 role days.
+- At 100% a `life_done` scene offers to close the book on the life (`ENDING_MAP['life_<id>']`, its own epilogue) or keep living (offered again a month later). CHRONICLES shows LIVES LIVED.
+- Content that needs X as a separate person is skipped by `GBL.mentions` (arc beats, deck cards, pair scenes, fronts, road legs, rival lines, greetings and TALK lines). Board givers, riot/sweep speakers and ending checks fall back to whoever is left.
 
 ### Files
 - `gatebox/gbstory.js`: content (arcs, scenes, show copy, titles, Mercy lines).
 - `gatebox/gbdeep.js`: rules (`GBD.*`).
 - `gatebox/gbstory2.js`: phase 3–4 content (City Two arcs, omens, rivals, deck, fronts, road).
 - `gatebox/gbwide.js`: phase 3–4 rules (`GBW.*`): year, rival, deck, fronts, road, City Two board and allotment.
+- `gatebox/gblife.js`: Phase 5, `LIVES` (25 lives: intro, role command, 3 role scenes, epilogue) and rules `GBL.*`.
 - `gatebox/gbtalk.js`: `TALK`, extra things people say (more per tier, a 1 AM line, lines about a neighbor standing there). `npcGreeting` rotates the pool by time slot.
 - Relationships: one partner each (you count), citizen couples need two adults within 15 years (androids and Mercy don't pair up), feelings soft-cap near the ends. Old saves are cleaned up on load.
 - Hooks in `gbsim.js` / `gbcombat.js`.
@@ -218,6 +208,6 @@ The idea: make the people deeper before making the map bigger. New citizens are 
 - Old saves are upgraded on load by `GBD.ensure`.
 - Art wave 4 (`tools/gbgen.js`): `p_rosa`, `p_dez`, `p_mercy`, `bg_tenement_care`, `cg_broadcast` (Face from `ref/old-face.webp`), `cg_pod_wake`, `cg_kitchen`, `cg_witness`.
 - Verify:
-  - `node tools/gbtest.js`: 34 checks. Every story (25) can be seen to its end; text fits (every box a player reads); tiers, rent, sleepers, WANTED, loyalty, save upgrade; 720 sim days; omens, rival, deck, fronts, both road trips, KFC, the franchise ending; citizen data whole; extra dialogue fits and rotates.
-  - `node tools/gbplaytest.js steps=5000 runs=3 shots=1`: Chromium bot that plays like a person and logs every drawn string; flags cut text, bad tokens, page errors.
-  - `node tools/gbbrowser.js`: Chromium, 40 shots in `gatebox/shots/` (25–40 are phases 3–4).
+  - `node tools/gbtest.js`: 35 checks (the 35th plays every life 120 days, then seals it). Every story (25) can be seen to its end; text fits (every box a player reads); tiers, rent, sleepers, WANTED, loyalty, save upgrade; 720 sim days; omens, rival, deck, fronts, both road trips, KFC, the franchise ending; citizen data whole; extra dialogue fits and rotates.
+  - `node tools/gbplaytest.js steps=5000 runs=3 shots=1`: Chromium bot that plays like a person and logs every drawn string; flags cut text, bad tokens, page errors. `lives=1` starts each run as a different citizen.
+  - `node tools/gbbrowser.js`: Chromium, 54 shots in `gatebox/shots/` (25–40 are phases 3–4, 41–54 are lives).

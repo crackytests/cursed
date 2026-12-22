@@ -85,7 +85,7 @@ function drawTitle(UI) {
   const meta = loadMeta();
   btn(44, 182, 214, 38, 'NEW LIFE', () => UI.openCreate(), { col: C.hi });
   btn(44, 228, 214, 38, 'CONTINUE', () => UI.loadAuto(), { dis: !hasAuto });
-  btn(44, 274, 214, 38, `CHRONICLES (${meta.endings.length}/${ENDINGS.length})`, () => UI.setMode('chronicle'));
+  btn(44, 274, 214, 38, `CHRONICLES (${ENDINGS.filter(e => meta.endings.includes(e.id)).length}/${ENDINGS.length})`, () => UI.setMode('chronicle'));
   btn(44, 320, 214, 38, 'HOW TO PLAY', () => { UI.helpPage = 0; UI.setMode('help'); });
   text(`RUNS: ${meta.runs || 0}   STORIES SEEN: ${(meta.lives || []).length}/${CITIZENS.length}`, 46, 368, C.dim, C.blk);
 
@@ -156,6 +156,8 @@ function drawHelp(UI) {
         '  pick sides by who they love. You can pick one, or stay home.',
         '• INTERSTATE 80: Kiki\'s van leaves from the Sluice for City Two, a food city',
         '  where your MENU standing decides dinner. You can move there for good.',
+        '• EVERYBODY LIVES HERE: See somebody\'s story through, and a new game can be',
+        '  their life: their home, their people, their goal, and one thing only they do.',
       ],
     },
     {
@@ -194,7 +196,7 @@ function drawChronicle(UI) {
   panel(28, 28, 712, 456, C.pnl, C.amb);
   const meta = loadMeta();
   text('DISTRICT 09 CHRONICLES — UNLOCKED LIFE ENDINGS', 48, 44, C.hi, C.blk);
-  text(`${meta.endings.length} / ${ENDINGS.length} SEALED`, 608, 44, C.cyn, C.blk);
+  text(`${ENDINGS.filter(e => meta.endings.includes(e.id)).length} / ${ENDINGS.length} SEALED`, 608, 44, C.cyn, C.blk);
   rectF(46, 66, 676, 2, C.fr);
 
   ENDINGS.forEach((e, i) => {
@@ -208,6 +210,9 @@ function drawChronicle(UI) {
 
   const lives = meta.lives || [];
   text(truncText(`STORIES SEEN THROUGH: ${lives.length}/${CITIZENS.length}${lives.length ? '  ·  ' + lives.map(id => CITIZEN_MAP[id] ? CITIZEN_MAP[id].short : id).join(', ') : ''}`, 500), 46, 444, C.cyn, C.blk);
+  const lived = Object.keys(LIVES).filter(id => meta.endings.includes('life_' + id));
+  text(`LIVES LIVED: ${lived.length}/${Object.keys(LIVES).length}`, 398, 368, C.hi, C.blk);
+  drawWrapped(lived.length ? lived.map(id => CITIZEN_MAP[id].short).join(', ') : 'Finish somebody\'s story, then live it.', 398, 388, 320, 2, lived.length ? C.bone : C.gry, C.blk, 18);
   btn(580, 438, 142, 30, 'RETURN', () => UI.setMode(UI.W ? 'hub' : 'title'), { col: C.amb });
 }
 
@@ -277,7 +282,50 @@ function drawCreate(UI) {
   text(Object.keys(orig.knows).map(id => CITIZEN_MAP[id].short).join(', '), 518, 418, C.grn, C.blk);
 
   btn(16, 452, 130, 42, 'BACK', () => UI.setMode('title'));
+  btn(158, 452, 302, 42, `LIVE AS SOMEBODY (${GBL.unlocked(loadMeta()).size}/${Object.keys(LIVES).length})`, () => UI.openLives(), { col: C.cyn });
   btn(472, 452, 280, 42, '► BEGIN LIFE IN DISTRICT 09', () => UI.startNewGame(), { col: C.hi, br: C.amb });
+}
+
+// ---- 3b. Everybody Lives Here: pick a citizen you've seen through ----
+function drawLives(UI) {
+  drawBG('bg_mall', frame);
+  dither(0, 0, 768, 512, C.ink, 0.72);
+  const open = GBL.unlocked(loadMeta());
+  panel(16, 14, 736, 36, C.pnl, C.amb);
+  text('EVERYBODY LIVES HERE — CHOOSE A LIFE', 28, 24, C.hi, C.blk);
+  const cnt = `UNLOCKED ${open.size}/${CITIZENS.length}`;
+  text(cnt, 740 - tw(cnt), 24, C.cyn, C.blk);
+
+  panel(16, 58, 380, 382, C.pnl, C.fr2);
+  CITIZENS.forEach((c, i) => {
+    const x = 26 + (i % 5) * 73, y = 66 + ((i / 5) | 0) * 74, got = open.has(c.id), sel = UI.lifeSel === c.id;
+    rectF(x, y, 60, 70, sel ? C.pnl3 : C.ink);
+    frameR(x, y, 60, 70, sel ? C.hi : got ? hx(c.col) : C.gry);
+    drawPortrait(c.portrait, x + 4, y + 3, { small: true, shade: !got });
+    addHot(x, y, 60, 70, () => { UI.lifeSel = c.id; gbsfx('tick'); });
+  });
+
+  const c = CITIZEN_MAP[UI.lifeSel] || CITIZENS[0], L = LIVES[c.id], got = open.has(c.id);
+  panel(404, 58, 348, 382, C.pnl, got ? hx(c.col) : C.fr2);
+  text(truncText(got ? c.name : `${c.short}  (LOCKED)`, 324), 416, 68, got ? hx(c.col) : C.dim, C.blk);
+  text(truncText(L.title || c.role, 324), 416, 88, C.bone, C.blk);
+  text(truncText(`${FACTIONS[c.faction].name} · HOME: ${LOC_MAP[c.home].short}`, 324), 416, 106, hx(FACTIONS[c.faction].col), C.blk);
+  rectF(414, 128, 328, 1, C.fr);
+  text(`AMBITION: ${c.ambition.title.toUpperCase()}`, 416, 136, C.amb, C.blk);
+  drawWrapped(c.ambition.desc, 416, 156, 324, 4, C.bone, C.blk, 18);
+  text(truncText(`EACH DAY: ${L.cmd} AT ${LOC_MAP[L.at].short}`, 324), 416, 236, C.hi, C.blk);
+  text(`CR:${L.credits || c.credits}  DEBT:${c.debt}`, 416, 258, C.cyn, C.blk);
+  [['GRIT', 'grit'], ['CHROME', 'chrome'], ['WIT', 'wit'], ['CHARM', 'charm'], ['NERVE', 'nerve'], ['SIN', 'sin']].forEach(([lbl, k], i) => {
+    const sx = 416 + (i % 2) * 164, sy = 282 + ((i / 2) | 0) * 22;
+    text(lbl, sx, sy, C.dim, C.blk);
+    bar(sx + 64, sy + 4, 60, 8, c.stats[k] / 64, C.amb);
+    text(String(c.stats[k]), sx + 130, sy, C.bone, C.blk);
+  });
+  const how = got ? 'You know their story. Now live it.' : `See ${c.short}'s story through (${ARCS[c.id] ? ARCS[c.id].title : 'their story'}) in any life to live this one.`;
+  drawWrapped(how, 416, 356, 324, 4, got ? C.grn : C.gry, C.blk, 18);
+
+  btn(16, 452, 130, 42, 'BACK', () => UI.setMode('create'));
+  btn(472, 452, 280, 42, got ? `► LIVE AS ${c.short.toUpperCase()}` : 'LOCKED', () => UI.startLife(c.id), { col: C.hi, br: C.amb, dis: !got });
 }
 
 // ---- 4. Main Undercity Hub ----
@@ -320,9 +368,14 @@ function drawHub(UI) {
 
   rectF(18, 192, 216, 1, C.fr);
   text('LOCAL ACTIONS', 20, 198, C.amb, C.blk);
-  const localActs = [...loc.jobs, ...loc.studies, ...loc.rests].slice(0, 3);
-  localActs.forEach((aid, i) => {
-    const a = ACT_MAP[aid];
+  // A life's own thing goes first; then the road, the wait, and whatever jobs still fit (4 rows).
+  const role = GBL.canRole(W), roads = GBW.roads(W).slice(0, 2);
+  const r0 = role ? 1 : 0;
+  if (role) btn(20, 218, 212, 24, `★ ${GBL.life(W).cmd}`, () => UI.doRole(), {
+    align: 'left', col: C.hi, dis: !role.ok, badge: `${p.lifeProg}%`, badgeCol: C.grn });
+  const localActs = [...loc.jobs, ...loc.studies, ...loc.rests].slice(0, Math.max(0, 3 - r0 - roads.length));
+  localActs.forEach((aid, j) => {
+    const a = ACT_MAP[aid], i = j + r0;
     const chk = canDoActivity(W, aid);
     btn(20, 218 + i * 28, 212, 24, a.short, () => UI.doActivity(aid, true), {
       align: 'left', dis: !chk.ok,
@@ -330,11 +383,11 @@ function drawHub(UI) {
       badgeCol: a.pay >= 0 ? C.hi : C.dim,
     });
   });
-  btn(20, 218 + localActs.length * 28, 212, 24, p.jailedDays > 0 ? 'SERVE HOLDING DAY' : 'WAIT / PASS SLOT', () => UI.passSlot(), {
+  btn(20, 218 + (r0 + localActs.length) * 28, 212, 24, p.jailedDays > 0 ? 'SERVE HOLDING DAY' : 'WAIT / PASS SLOT', () => UI.passSlot(), {
     align: 'left', col: C.cyn,
   });
-  GBW.roads(W).slice(0, 3 - localActs.length).forEach((r, i) => {
-    btn(20, 218 + (localActs.length + 1 + i) * 28, 212, 24, r.label + ' ►', () => UI.takeRoad(r.kind), {
+  roads.forEach((r, i) => {
+    btn(20, 218 + (r0 + localActs.length + 1 + i) * 28, 212, 24, r.label + ' ►', () => UI.takeRoad(r.kind), {
       align: 'left', col: C.org, dis: !GBW.canTrip(W, r.kind).ok,
       badge: r.kind !== 'kfc' && GBW.fare(W) ? `${GBW.fare(W)}Cr` : null, badgeCol: C.dim,
     });
@@ -865,7 +918,7 @@ function drawMarket(UI) {
     // Housing & Debt
     text('LIVING QUARTERS & LEASES (UPGRADE FOR LOWER STRESS & HIGHER CHARM)', 28, 94, C.hi, C.blk);
     const city = GBW.cityOf(p.loc);
-    const homes = HOUSING.filter(h => GBW.cityOf(h.loc) === city || h.id === p.home);
+    const homes = HOUSING.filter(h => (GBW.cityOf(h.loc) === city && !h.life) || h.id === p.home);
     const rh = homes.length > 4 ? 53 : 62, tight = rh < 62;
     homes.forEach((h, i) => {
       const y = (tight ? 110 : 120) + i * rh;
@@ -903,12 +956,13 @@ function drawCitizens(UI) {
 
   if (tab === 'list') {
     panel(14, 84, 412, 416, C.pnl, C.fr2);
-    const list = CITIZENS.map(c => W.npcs[c.id]);
+    const list = CITIZENS.map(c => W.npcs[c.id]).filter(Boolean);
+    if (!W.npcs[UI.citSel]) UI.citSel = list[0].id;
     const page = UI.citPage || 0;
     const slice = list.slice(page * 8, page * 8 + 8);
     slice.forEach((n, i) => {
       const y = 92 + i * 46;
-      const sel = (UI.citSel || 'kiki') === n.id;
+      const sel = UI.citSel === n.id;
       rectF(22, y, 396, 42, sel ? C.pnl3 : C.ink);
       frameR(22, y, 396, 42, sel ? C.amb : C.fr);
       text(truncText(n.name + (GBD.arcReady(W, n.id) ? ' !' : W.arcsDone.includes(n.id) ? ' ★' : ''), 186), 30, y + 4, hx(n.col), C.blk);
@@ -922,7 +976,7 @@ function drawCitizens(UI) {
     }
 
     // Right live citizen dossier + 16x16 social web
-    const n = W.npcs[UI.citSel || 'kiki'];
+    const n = W.npcs[UI.citSel] || Object.values(W.npcs)[0];
     const def = CITIZEN_MAP[n.id];
     panel(434, 84, 320, 416, C.pnl, hx(n.col));
     rectF(446, 94, 54, 66, C.ink);
@@ -1191,7 +1245,7 @@ function choiceLabel(ch) {
 
 function speakerName(W, sp) {
   if (!sp) return '';
-  if (sp === 'P') return W.player.name;
+  if (sp === 'P' || sp === W.player.lifeId) return W.player.name;
   if (sp === 'R') return W.rival ? RIVALS[W.rival.id].short.toUpperCase() : '';
   return W.npcs[sp] ? W.npcs[sp].short.toUpperCase() : String(sp).toUpperCase();
 }
@@ -1239,7 +1293,7 @@ function drawEventModal(UI) {
   // Mercy's controls, only when this scene has a "care" answer
   const ci = GBD.careIdx(ev);
   const tier = GBD.tier(W);
-  if (ci >= 0) {
+  if (ci >= 0 && W.player.lifeId !== 'mercy') { // nobody asks Mercy when you are Mercy
     btn(498, 257, 118, 22, 'ASK MERCY', () => UI.askMercy(), { col: C.amb });
     if (tier > 0 && !ev.pushed) btn(622, 257, 114, 22, 'PUSH BACK', () => UI.pushBack(), { col: C.red });
   }

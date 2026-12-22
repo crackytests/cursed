@@ -11,7 +11,8 @@ const GBW = (() => {
   const inC2 = W => cityOf(W.player.loc) === 2;
   const homeCity = n => cityOf((CITIZEN_MAP[n.id] || n).home);
   const RV = W => (W.rival && !W.rival.gone ? W.rival : null);
-  const short = (W, id) => id === 'R' ? (W.rival ? RIVALS[W.rival.id].short : '') : N(W, id) ? N(W, id).short : String(id || '');
+  const short = (W, id) => id === 'R' ? (W.rival ? RIVALS[W.rival.id].short : '') : N(W, id) ? N(W, id).short : CITIZEN_MAP[id] ? CITIZEN_MAP[id].short : String(id || '');
+  const lifeHas = (W, o) => typeof GBL !== 'undefined' && GBL.mentions(W, o);
   const omens = W => (W.omens || []).map(id => OMENS.find(o => o.id === id)).filter(Boolean);
   const FD = id => FRONTS.find(f => f.id === id);
   // Bind a template to one citizen: '$A' ids and '{A}' names.
@@ -38,7 +39,7 @@ const GBW = (() => {
     if (W.front === undefined) W.front = null;
     if (W.trip === undefined) W.trip = null;
     if (W.gbwAuth === undefined) W.gbwAuth = p.auth;
-    for (const [a, b, aff, trust, tag] of INITIAL_RELATIONS) if (!W.rel[relKey(a, b)]) W.rel[relKey(a, b)] = { aff, trust, tag };
+    for (const [a, b, aff, trust, tag] of INITIAL_RELATIONS) if (!W.rel[relKey(a, b)] && N(W, a) && N(W, b)) W.rel[relKey(a, b)] = { aff, trust, tag };
     if (!W.omens) newYear(W);
   }
 
@@ -127,7 +128,7 @@ const GBW = (() => {
     const first = !rv.met;
     rv.met = true;
     const dc = 36 + Math.round(rv.power / 4);
-    const choices = [{ t: 'Talk.', fx: { rival: { aff: 8 } }, say: [['R', simPick(W, def.meet)]] }];
+    const choices = [{ t: 'Talk.', fx: { rival: { aff: 8 } }, say: [['R', meetLine(W, def)]] }];
     if (rv.stolen.length) choices.push({ t: 'Take a job back.', check: { s: ['charm', 'wit'], dc,
       pass: { fx: { rival: { power: -12, give: 1 } }, say: [['', `You get to the client first and remind them who they asked. The job is yours again.`]] },
       fail: { fx: { rival: { power: 2 }, stress: 6 }, say: [['R', def.lose]] } } });
@@ -138,9 +139,10 @@ const GBW = (() => {
     choices.push({ t: 'Walk away.', care: 1, fx: {}, say: [['', `You leave the Board to ${def.short}. For today.`]] });
     return (W.pendingEvent = scene(W, {
       title: `${def.short.toUpperCase()}, AT THE BOARD`, cg: LOC_MAP[W.player.loc].bg,
-      pages: first ? [['', def.intro], ['R', def.meet[0]]] : [['R', simPick(W, def.meet)]], choices,
+      pages: first ? [['', def.intro], ['R', def.meet[0]]] : [['R', meetLine(W, def)]], choices,
     }, 'rival', { pic: def.pic, speaker: null }));
   }
+  const meetLine = (W, def) => { const ok = def.meet.filter(l => !lifeHas(W, l)); return simPick(W, ok.length ? ok : def.meet); };
   function rollRival(W) {
     const rv = RV(W);
     if (!rv || inC2(W) || rv.loc !== W.player.loc || rv.lastMet === W.day || R(W) > 0.3) return null;
@@ -173,7 +175,7 @@ const GBW = (() => {
   // ---------- the deck ----------
   function cardOk(W, c, here) {
     const n = c.need || {}, p = W.player;
-    if ((c.city || 1) !== cityOf(p.loc)) return false;
+    if ((c.city || 1) !== cityOf(p.loc) || lifeHas(W, c)) return false;
     if (n.loc && !n.loc.includes(p.loc)) return false;
     if (n.slot && !n.slot.includes(W.slot)) return false;
     if (n.here && !here.length) return false;
@@ -227,7 +229,7 @@ const GBW = (() => {
       return;
     }
     if (W.day < 12 || W.day - (W.frontLast || 0) < 28 || R(W) > 0.12) return;
-    const live = x => N(W, x.a) && N(W, x.b) && !N(W, x.a).jailedDays && !N(W, x.b).jailedDays;
+    const live = x => N(W, x.a) && N(W, x.b) && !N(W, x.a).jailedDays && !N(W, x.b).jailedDays && !lifeHas(W, x);
     const pref = omens(W).map(o => o.front).filter(id => id && live(FD(id)));
     const def = pref.length && R(W) < 0.6 ? FD(simPick(W, pref)) : simPick(W, FRONTS.filter(live));
     if (!def) return;
@@ -329,28 +331,39 @@ const GBW = (() => {
   }
 
   // ---------- the road ----------
-  const fare = W => (omens(W).some(o => o.fare0) || (N(W, 'kiki') && N(W, 'kiki').pRel.aff >= 25)) ? 0 : 60;
+  const fare = W => (W.player.lifeId === 'kiki' || omens(W).some(o => o.fare0) || (N(W, 'kiki') && N(W, 'kiki').pRel.aff >= 25)) ? 0 : 60;
+  // Playing Kiki: it's your van, and somebody from home rides shotgun.
+  const driverOf = W => W.player.lifeId !== 'kiki' ? 'kiki' : ['carl', 'tama', 'mina', 'rosa', 'niko'].find(id => N(W, id) && !N(W, id).jailedDays) || null;
   function roads(W) {
     const p = W.player, out = [];
     if (p.loc === 'baja') out.push({ kind: 'out', label: 'THE ROAD: CITY TWO' });
     if (p.loc === 'lot') out.push({ kind: 'home', label: 'THE ROAD: CITY ONE' });
-    if (p.loc === 'lot' && !W.flags.kfc_done) out.push({ kind: 'kfc', label: 'THE CHICKEN CITY' });
+    if (p.loc === 'lot' && !W.flags.kfc_done && p.lifeId !== 'tico') out.push({ kind: 'kfc', label: 'THE CHICKEN CITY' });
     return out;
   }
   function canTrip(W, kind) {
     if (W.pendingEvent || W.trip || W.player.jailedDays > 0) return { ok: false, msg: 'Not right now.' };
     if (kind === 'kfc') return W.flags.kfc_done ? { ok: false, msg: 'You already settled that rumor.' } : { ok: true };
+    if (W.player.lifeId === 'kiki') return driverOf(W) ? { ok: true } : { ok: false, msg: 'Nobody to ride shotgun tonight.' };
     const k = N(W, 'kiki');
     if (!k || k.jailedDays > 0) return { ok: false, msg: 'Kiki is in holding. No van tonight.' };
     return { ok: true };
   }
   function startTrip(W, kind) {
     const c = canTrip(W, kind); if (!c.ok) return c;
-    const driver = kind === 'kfc' ? 'tico' : 'kiki';
+    const driver = kind === 'kfc' ? 'tico' : driverOf(W);
     W.trip = { kind, driver, leg: 0, legs: kind === 'kfc' ? 2 : 3, cargo: 0, used: [] };
     const cost = kind === 'kfc' ? 0 : fare(W);
     const pay = cost ? { cost } : {};
-    const tpl = kind === 'kfc' ? {
+    const mine = driver !== 'kiki' && kind !== 'kfc';
+    const tpl = mine ? {
+      title: kind === 'out' ? 'YOUR VAN, CITY TWO' : 'YOUR VAN, BACK DOWN', cg: 'bg_i80',
+      pages: [['', `Your van, your road. ${short(W, driver)} is in the passenger seat with the map upside down, asking which way is west.`]],
+      choices: [
+        { t: 'Load the crates.', fx: { cargo: 4 }, say: [[driver, `They're warm. Why are they warm? Okay. Not asking.`]] },
+        { t: 'Just drive.', fx: {}, say: [['', `Windows down. ${short(W, driver)} picks the radio station and you let them.`]] },
+        { t: 'Not tonight.', care: 1, fx: { trip: 'cancel' }, say: [['', `The van can wait. It's good at waiting.`]] } ],
+    } : kind === 'kfc' ? {
       title: 'TICO\'S COUSIN\'S TRUCK', cg: 'bg_lot',
       pages: [['tico', `Two hours west. Don't touch the radio, it's held on with gum. If the chicken's microwaved, I'll eat my jacket. All forty-one pockets.`]],
       choices: [
@@ -359,8 +372,8 @@ const GBW = (() => {
     } : {
       title: kind === 'out' ? 'SHOTGUN TO CITY TWO' : 'BACK DOWN THE INTERSTATE', cg: 'bg_i80',
       pages: [['kiki', kind === 'out'
-        ? `Shotgun's open. I'm running crates up to Tico. Three, four hours if the road's nice. It's never nice.${cost ? ` Seat's ${cost}. Friends ride free. We're not there yet.` : ''}`
-        : `Heading back down tonight with Tico's heat in the floor. You coming?${cost ? ` Seat's ${cost}.` : ''}`]],
+        ? `Shotgun's open. I'm running crates up to ${W.player.lifeId === 'tico' ? 'City Two' : 'Tico'}. Three, four hours if the road's nice. It's never nice.${cost ? ` Seat's ${cost}. Friends ride free. We're not there yet.` : ''}`
+        : `Heading back down tonight with ${W.player.lifeId === 'tico' ? 'your sauce' : 'Tico\'s heat'} in the floor. You coming?${cost ? ` Seat's ${cost}.` : ''}`]],
       choices: [
         { t: 'Carry crates for her.', fx: Object.assign({ cargo: 4 }, pay), say: [['kiki', `Don't open them. They're just food. They're always just food.`]] },
         { t: 'Just ride.', fx: Object.assign({}, pay), say: [['kiki', `Feet off the dash. I mean it. Okay, one foot.`]] },
@@ -372,8 +385,8 @@ const GBW = (() => {
   function legEvent(W) {
     const t = W.trip;
     const kikiOnly = ['dust', 'flat', 'night', 'billboard', 'stars'];
-    let pool = ROAD.filter(l => !t.used.includes(l.id) && (t.driver === 'kiki' || !kikiOnly.includes(l.id)));
-    if (!pool.length) pool = ROAD.filter(l => !kikiOnly.includes(l.id));
+    let pool = ROAD.filter(l => !t.used.includes(l.id) && (t.driver === 'kiki' || !kikiOnly.includes(l.id)) && !lifeHas(W, l));
+    if (!pool.length) pool = ROAD.filter(l => !kikiOnly.includes(l.id) && !lifeHas(W, l));
     const leg = simPick(W, pool);
     t.used.push(leg.id);
     return (W.pendingEvent = scene(W, Object.assign({ cg: 'bg_i80' }, bind(leg, t.driver, W)), 'road', { id: `road_${t.leg}_${leg.id}`, npc: t.driver, speaker: t.driver }));
@@ -406,8 +419,9 @@ const GBW = (() => {
     refreshBoard(W);
     GBD.story(W, 'road');
     GBD.deed(W, 'trips');
-    pushWire(W, dest === 'lot' ? 'You got off Kiki\'s van at Drive-Thru Lot 3. City Two smells like a fryer that never turns off.' : 'Kiki dropped you at the Sluice. City One smells like rain and rust. Home, kind of.', 'player', dest);
-    (res.say = res.say || []).push(['', (dest === 'lot' ? `The road ends at a parking lot on the edge of a purple city.` : `The road ends at the Sluice, in the rain.`) + (pay ? ` Kiki pays you ${pay} Cr for the crates.` : '')]);
+    const own = t.driver !== 'kiki';
+    pushWire(W, dest === 'lot' ? (own ? 'You parked the van at Drive-Thru Lot 3.' : 'You got off Kiki\'s van at Drive-Thru Lot 3.') + ' City Two smells like a fryer that never turns off.' : (own ? 'You parked the van in the Sluice.' : 'Kiki dropped you at the Sluice.') + ' City One smells like rain and rust. Home, kind of.', 'player', dest);
+    (res.say = res.say || []).push(['', (dest === 'lot' ? `The road ends at a parking lot on the edge of a purple city.` : `The road ends at the Sluice, in the rain.`) + (pay ? (own ? ` The crates sell for ${pay} Cr.` : ` Kiki pays you ${pay} Cr for the crates.`) : '')]);
     if (dest === 'lot' && !W.flags.c2_seen) {
       W.flags.c2_seen = 1;
       W.pendingEvent = scene(W, C2_ARRIVE, 'c2intro', { speaker: 'della' });
@@ -513,6 +527,6 @@ const GBW = (() => {
   return {
     cityOf, inC2, ensure, newYear, omens, priceMul, payAdd, stressAdd, sweepAdd, endOfDay,
     rollRival, startRival, rollCard, drawCard, rollFront, joinFront, resolveFront,
-    roads, canTrip, startTrip, fare, board2, fx, afterScene,
+    roads, canTrip, startTrip, fare, board2, fx, afterScene, scene,
   };
 })();

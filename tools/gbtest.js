@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 // Load the game exactly like the browser does: plain scripts sharing one global scope.
 const ctx = { console, Math, JSON, Date };
 vm.createContext(ctx);
-for (const f of ['gbdata.js', 'gbsim.js', 'gbstory.js', 'gbdeep.js', 'gbstory2.js', 'gbtalk.js', 'gbwide.js', 'gbcombat.js']) {
+for (const f of ['gbdata.js', 'gbsim.js', 'gbstory.js', 'gbdeep.js', 'gbstory2.js', 'gbtalk.js', 'gbwide.js', 'gblife.js', 'gbcombat.js']) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'gatebox', f), 'utf8'), ctx, { filename: f });
 }
 const D = vm.runInContext('({ ORIGINS, LOCATIONS, LOC_MAP, CITIZENS, CITIZEN_MAP, ITEMS, ITEM_MAP, ACTIVITIES, ACT_MAP, HOUSING, ENDINGS, FACTIONS })', ctx);
@@ -89,14 +89,15 @@ test('All 58 source PNGs + 88 packed 68k-X dithered assets exist in gatebox/img 
 });
 
 // 2. Data integrity
-test('Data tables: 5 origins, 14 places in 2 cities, 25 citizens, 21 items, 18 activities, 5 homes, 9 endings', () => {
+test('Data tables: 5 origins, 14 places in 2 cities, 25 citizens, 21 items, 18 activities, 5 homes (+4 life homes), 9 endings', () => {
   assert.strictEqual(D.ORIGINS.length, 5);
   assert.strictEqual(D.LOCATIONS.length, 14);
   assert.strictEqual(D.LOCATIONS.filter(l => l.city === 2).length, 6);
   assert.strictEqual(D.CITIZENS.length, 25);
   assert.strictEqual(D.ITEMS.length, 21);
   assert.strictEqual(D.ACTIVITIES.length, 18);
-  assert.strictEqual(D.HOUSING.length, 5);
+  assert.strictEqual(D.HOUSING.filter(h => !h.life).length, 5);
+  assert.strictEqual(D.HOUSING.filter(h => h.life).length, 4);
   assert.strictEqual(D.ENDINGS.length, 9);
   for (const c of D.CITIZENS) {
     const city = loc => D.LOC_MAP[loc].city || 1;
@@ -909,6 +910,61 @@ test('More to say: every citizen has extra lines that fit, name real neighbors, 
   let hit = false;
   for (let i = 0; i < 16 && !hit; i++) { S.advanceSlot(W, { skipEvent: true }); W.npcs.gant.loc = k.loc = W.player.loc; W.npcs.gant.jailedDays = 0; W.pendingEvent = null; hit = /Gant.s pretending/.test(vm.runInContext("npcGreeting", ctx)(W, k)); }
   assert(hit, 'Kiki mentions Gant when he is there');
+});
+
+test('Everybody lives here: every citizen is a life that starts, works, fits, and can end', () => {
+  const L = vm.runInContext('({ LIVES, GBL, ENDING_MAP, relKey, rollEmergentEvent })', ctx);
+  const fit = (t, px, n, lab) => assert(wrapT(t, px).length <= n, `${lab} (${wrapT(t, px).length}/${n}): ${String(t).slice(0, 60)}`);
+  assert.strictEqual(Object.keys(L.LIVES).length, N, 'a life for everybody');
+  let roles = 0, done = 0;
+  for (const c of D.CITIZENS) {
+    const id = c.id, life = L.LIVES[id];
+    assert(life && D.LOC_MAP[life.at], `${id} has a life at a real place`);
+    assert.strictEqual(life.jobs.length, 3, `${id} has three role scenes`);
+    fit(life.end.epilogue, 664, 5, `${id} epilogue`);
+    for (const j of life.jobs) {
+      fit(j.pages[0][1], 700, Math.floor((484 - j.choices.length * 26 - 294) / 20) - (j.pages[0][0] ? 1 : 0), `${id} role page`);
+      const js = JSON.stringify(j);
+      assert(!js.includes(`["${id}",`) && !js.includes(`"${id}":`), `${id}'s own scene doesn't need ${id}`);
+      for (const m of js.matchAll(/\["(\w+)",/g)) assert(D.CITIZEN_MAP[m[1]], `${id} scene speaker ${m[1]}`);
+    }
+    const W = S.createWorld({ seed: 500 + roles, lifeId: id });
+    const p = W.player;
+    assert.strictEqual(p.lifeId, id);
+    assert(!W.npcs[id], `${id} is you, not a neighbor`);
+    assert(!Object.keys(W.rel).some(k => k.split(':').includes(id)), `${id} has no web row left`);
+    assert.strictEqual(G.GBW.cityOf(p.loc), G.GBW.cityOf(c.home), `${id} starts in their own city`);
+    assert.strictEqual(p.careerTitle, life.title || c.role);
+    assert(W.pendingEvent && W.pendingEvent.id === 'life_intro', `${id} intro`);
+    if (id === 'mercy') assert(W.flags.mercy_free, 'Mercy starts free');
+    settle(W);
+    // Four months of that life: the role each day it's possible, then the planned week
+    const start = p.lifeProg;
+    for (let d = 0; d < 120 && !p.ended; d++) {
+      if (!p.jailedDays && G.GBW.cityOf(p.loc) === G.GBW.cityOf(life.at)) { p.loc = life.at; }
+      const r = L.GBL.canRole(W);
+      if (r && r.ok) { assert(L.GBL.startRole(W).ok); assert.strictEqual(W.pendingEvent.kind, 'role'); roles++; settle(W); }
+      for (let k = 0; k < 4 && !p.ended; k++) { S.advanceSlot(W); settle(W); }
+      assert(!W.npcs[id], `${id} never comes back as a neighbor`);
+    }
+    assert(p.lifeProg > start || p.lifeProg === 100, `${id} ambition moves (${start} -> ${p.lifeProg})`);
+    // Make it come true and close the book
+    p.ended = false; p.lifeProg = 100; p.lifeOffered = null; p.debt = 0; p.stress = 20; W.pendingEvent = null; W.pendingCombat = null; W.trip = null; p.jailedDays = 0;
+    L.rollEmergentEvent(W);
+    assert(W.pendingEvent && W.pendingEvent.id === 'life_done', `${id} life ending offered`);
+    S.resolveEventChoice(W, 0);
+    assert(p.ended && p.endingId === 'life_' + id && L.ENDING_MAP[p.endingId].title === life.end.title, `${id} sealed`);
+    done++;
+    // A save of a life loads back as that life
+    const W2 = S.deserializeWorld(S.serializeWorld(W));
+    assert(!W2.npcs[id] && W2.player.lifeId === id, `${id} save keeps the life`);
+  }
+  console.log(`        -> ${done} lives sealed, ${roles} role scenes played`);
+  // Kiki drives her own van, free, with a friend riding along
+  const K = S.createWorld({ seed: 9, lifeId: 'kiki' }); settle(K);
+  K.player.loc = 'baja';
+  assert.strictEqual(G.GBW.fare(K), 0);
+  assert(G.GBW.startTrip(K, 'out').ok && K.trip.driver !== 'kiki' && K.npcs[K.trip.driver], 'shotgun is a real neighbor');
 });
 
 console.log(`\nALL ${pass} HEADLESS CHECKS PASSED (0 FAIL)`);

@@ -82,18 +82,38 @@ const UI = {
     this.setMode('create');
   },
 
-  startNewGame() {
+  openLives() {
+    if (!this.lifeSel) this.lifeSel = [...GBL.unlocked(loadMeta())][0] || 'kiki';
+    gbsfx('tick');
+    this.setMode('lives');
+  },
+
+  startLife(id) {
+    if (!GBL.unlocked(loadMeta()).has(id)) { gbsfx('deny'); return; }
+    this.startNewGame(id);
+  },
+
+  doRole() {
+    const r = GBL.startRole(this.W);
+    if (!r.ok) { this.setToast(r.msg, C.red); gbsfx('deny'); return; }
+    this.evPage = 0;
+    gbsfx('ok');
+  },
+
+  startNewGame(lifeId) {
     const nm = (this.createName || 'KAI').trim() || 'KAI';
-    this.W = createWorld({
+    this.W = createWorld(lifeId ? { lifeId } : {
       originId: this.createOrigin,
       portrait: this.createPortrait,
       name: nm,
     });
     window.G = this.W;
     this.herePage = 0;
+    this.evPage = 0;
+    this.citSel = null;
     this.mapSel = this.W.player.loc;
     this.schedRun = null;
-    this.setToast(`Welcome to District 09, ${this.W.player.name}. Rent's due in 7 days. Mercy says hi.`, C.hi);
+    this.setToast(lifeId ? `${this.W.player.name}. Same city, different window.` : `Welcome to District 09, ${this.W.player.name}. Rent's due in 7 days. Mercy says hi.`, C.hi);
     this.saveAuto();
     gbsfx('ok');
     this.setMode('hub');
@@ -349,7 +369,7 @@ const UI = {
 
   askMercy() {
     const ci = GBD.careIdx(this.W.pendingEvent);
-    if (ci < 0) return;
+    if (ci < 0 || this.W.player.lifeId === 'mercy') return;
     this.chooseEvent(ci, true);
   },
 
@@ -480,6 +500,14 @@ function handleKeys() {
     if (KP.Escape) UI.setMode('title');
     return;
   }
+  if (UI.mode === 'lives') {
+    const ids = CITIZENS.map(c => c.id), i = ids.indexOf(UI.lifeSel);
+    const mv = d => { UI.lifeSel = ids[(i + d + ids.length) % ids.length]; gbsfx('tick'); };
+    if (KP.ArrowLeft) mv(-1); if (KP.ArrowRight) mv(1); if (KP.ArrowUp) mv(-5); if (KP.ArrowDown) mv(5);
+    if (KP.Enter) UI.startLife(UI.lifeSel);
+    if (KP.Escape) UI.setMode('create');
+    return;
+  }
   CHARQ.length = 0;
 
   if (UI.mode === 'boot') {
@@ -583,6 +611,7 @@ const mainScene = {
     if (UI.mode === 'help') return drawHelp(UI);
     if (UI.mode === 'chronicle') return drawChronicle(UI);
     if (UI.mode === 'create') return drawCreate(UI);
+    if (UI.mode === 'lives') return drawLives(UI);
 
     if (!UI.W) return drawTitle(UI);
     if (UI.mode === 'ending') return drawEnding(UI);

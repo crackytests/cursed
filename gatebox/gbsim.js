@@ -234,6 +234,7 @@ function computeCareer(W) {
 
 function updatePlayerCareer(W) {
   const c = computeCareer(W);
+  if (W.player.lifeId && _CITIZEN_MAP[W.player.lifeId]) c.title = (typeof LIVES !== 'undefined' && LIVES[W.player.lifeId].title) || _CITIZEN_MAP[W.player.lifeId].role;
   W.player.careerTrack = c.track;
   W.player.careerTitle = c.title;
   W.player.careerRank = c.rank;
@@ -352,6 +353,7 @@ function createWorld(opts = {}) {
   pushWire(W, 'JAN 01, 2039. Shift sirens. Another day under GateBox Mega City One.', 'system');
   pushWire(W, 'Tama has the burners going at the Buried Mall. Drones are sweeping the upper grates. Normal morning.', 'life', 'mall');
 
+  if (opts.lifeId && typeof GBL !== 'undefined' && GBL.LIVES[opts.lifeId]) GBL.setup(W, opts.lifeId);
   GBD.ensure(W);
   updatePlayerCareer(W);
   refreshBoard(W);
@@ -382,11 +384,15 @@ function npcRelationsFor(W, npcId) {
 function npcGreeting(W, npc) {
   const def = _CITIZEN_MAP[npc.id];
   if (npc.jailedDays > 0) return 'Caught in Spire holding. Got bail credits or a crowbar?';
-  if (npc.injuredDays > 0) return GBW.cityOf(def.home) === 2 ? 'Still sore from that scrap. The franchise medic charged me for a bandage and a coupon.' : 'Still sore from that scrap in the tunnel... Marrow charged me forty credits for stitches.';
+  if (npc.injuredDays > 0) return GBW.cityOf(def.home) === 2 ? 'Still sore from that scrap. The franchise medic charged me for a bandage and a coupon.' : W.player.lifeId === 'marrow' ? 'Still sore. Your stitches are holding, though. Thanks, Doc.' : 'Still sore from that scrap in the tunnel... Marrow charged me forty credits for stitches.';
   if (npc.id === 'mercy') return GBD.mercyLine(W);
   const pr = npc.pRel, T = (typeof TALK !== 'undefined' && TALK[npc.id]) || {};
   // Same slot, same line (the screen redraws); every slot moves one along, so chatting walks the whole pool.
-  const turn = list => list[(W.day * 4 + W.slot) % list.length];
+  const turn = list => {
+    const ok = typeof GBL === 'undefined' ? list : list.filter(t => !GBL.mentions(W, t)); // a life: nobody talks to you about you
+    const l = ok.length ? ok : list;
+    return l[(W.day * 4 + W.slot) % l.length];
+  };
   const tier = pr.tag === 'LOVER' ? 'lover' : pr.aff <= -30 ? 'rival' : pr.aff >= 50 ? 'ally' : pr.aff >= 18 ? 'warm' : 'stranger';
   const opts = [def.lines[tier], ...(T[tier] || [])];
   if (tier === 'lover' || tier === 'rival') return turn(opts);
@@ -421,8 +427,10 @@ function refreshBoard(W) {
   const needers = allNpcs.filter(n => n.id !== 'linda');
 
   // 1. Smuggle / Delivery contract (Kiki or Tama or Face)
-  const sender1 = W.npcs.kiki.jailedDays === 0 ? W.npcs.kiki : W.npcs.tama;
-  const recv1 = simPick(W, [W.npcs.face, W.npcs.tama, W.npcs.carl, W.npcs.marrow].filter(x => x.id !== sender1.id));
+  // Either of two givers; if one of them is you (a life), always the other.
+  const alt = (a, b, pr) => { const r = simRng(W) < pr; return (r ? W.npcs[a] : W.npcs[b]) || W.npcs[a] || W.npcs[b]; };
+  const sender1 = (W.npcs.kiki && W.npcs.kiki.jailedDays === 0) ? W.npcs.kiki : (W.npcs.tama || W.npcs.kiki);
+  const recv1 = simPick(W, [W.npcs.face, W.npcs.tama, W.npcs.carl, W.npcs.marrow].filter(x => x && x.id !== sender1.id));
   pool.push({
     id: 'c' + (++W.contractSeq), kind: 'deliver', faction: 'crime',
     giverId: sender1.id, targetId: recv1.id, loc: recv1.loc,
@@ -434,7 +442,7 @@ function refreshBoard(W) {
   // 2. Debt Collection / Shakedown (Vex or Hector)
   if (debtors.length) {
     const tgt = simPick(W, debtors);
-    const giver = simRng(W) < 0.55 ? W.npcs.vex : W.npcs.hector;
+    const giver = alt('vex', 'hector', 0.55);
     if (tgt.id !== giver.id) {
       pool.push({
         id: 'c' + (++W.contractSeq), kind: 'collect', faction: giver.faction,
@@ -447,7 +455,7 @@ function refreshBoard(W) {
   }
 
   // 3. Compliance Investigation / Audit (Linda-09 or Officer Gant)
-  const giverA = simRng(W) < 0.6 ? W.npcs.linda : W.npcs.gant;
+  const giverA = alt('linda', 'gant', 0.6);
   const suspects = hotNpcs.filter(n => n.id !== giverA.id);
   if (suspects.length) {
     const suspect = simPick(W, suspects);
@@ -462,7 +470,7 @@ function refreshBoard(W) {
   }
 
   // 4. Revolutionary Agitation / Union Defense (Sera or Kuroda)
-  const rGiver = simRng(W) < 0.5 ? W.npcs.sera : W.npcs.kuroda;
+  const rGiver = alt('sera', 'kuroda', 0.5);
   const rLoc = simPick(W, ['foundry', 'mall', 'pods']);
   pool.push({
     id: 'c' + (++W.contractSeq), kind: 'rally', faction: rGiver.faction,
@@ -473,7 +481,7 @@ function refreshBoard(W) {
   });
 
   // 5. High-Stakes Pod/Conduit Splicing Heist (Niko or Dr. Marrow or Ghost)
-  const hGiver = simPick(W, [W.npcs.niko, W.npcs.marrow, W.npcs.ghost]);
+  const hGiver = simPick(W, [W.npcs.niko, W.npcs.marrow, W.npcs.ghost].filter(Boolean));
   const hLoc = hGiver.id === 'ghost' ? 'vault' : 'pods';
   pool.push({
     id: 'c' + (++W.contractSeq), kind: 'splice', faction: hGiver.faction,
@@ -897,6 +905,7 @@ function socialAction(W, npcId, verb, extra = null) {
 
   if (verb === 'romance') {
     if (n.pRel.aff < 58) return { ok: false, msg: `Build Affinity to 58+ first (${n.short} is at ${n.pRel.aff}).` };
+    if (p.lifeId && !ageOk(p.lifeId, npcId)) return { ok: false, msg: `${n.short} is a friend. That's what it is.` };
     if (p.lover && p.lover !== npcId && W.npcs[p.lover]) {
       const ex = W.npcs[p.lover];
       shiftPlayerRel(W, ex.id, -35, -30, 0, 'RIVAL');
@@ -1379,12 +1388,13 @@ function rollEmergentEvent(W) {
     return W.pendingEvent;
   }
 
-  // 2. A whole year
+  // 2. A life's ambition comes true, then a whole year
+  if (typeof GBL !== 'undefined' && GBL.rollDone(W)) return W.pendingEvent;
   if (W.day >= _YEAR_DAYS && !p.ended && !p.endless) {
     const best = evaluateBestEnding(W);
     W.pendingEvent = {
-      id: 'ev_year_end', title: 'NEW YEAR, 2040', cg: best.cg, speaker: 'face',
-      body: `A whole year. Face is on every screen in the Vault with a cardboard sign that says 2040, which he can't hold, so Ghost is holding it. The way your year adds up: ${best.title}. Close the book here, or keep living?`,
+      id: 'ev_year_end', title: 'NEW YEAR, 2040', cg: best.cg, speaker: p.lifeId === 'face' ? null : 'face',
+      body: `A whole year. ${['face', 'ghost'].includes(p.lifeId) ? 'Every screen in the Vault says 2040 in big chalk-white letters.' : 'Face is on every screen in the Vault with a cardboard sign that says 2040, which he can\'t hold, so Ghost is holding it.'} The way your year adds up: ${best.title}. Close the book here, or keep living?`,
       choices: [
         { label: `Close the book: ${best.title}`, effect: 'trigger_ending', endingId: best.id },
         { label: 'Keep living.', effect: 'go_endless' },
@@ -1400,8 +1410,9 @@ function rollEmergentEvent(W) {
   const c2 = GBW.inC2(W);
 
   // 4. Ration riot
-  if (!c2 && W.district.unrest >= 68 && simRng(W) < 0.42) {
-    const rebel = W.npcs.sera.jailedDays === 0 ? W.npcs.sera : W.npcs.kuroda;
+  const me = p.lifeId;
+  if (!c2 && me !== 'gant' && W.district.unrest >= 68 && simRng(W) < 0.42) {
+    const rebel = (W.npcs.sera && W.npcs.sera.jailedDays === 0) ? W.npcs.sera : (W.npcs.kuroda || W.npcs.sera);
     W.pendingEvent = {
       id: 'ev_riot', title: 'THE MALL GOT LOUD', cg: 'cg_riot', speaker: rebel.id, speaker2: 'gant',
       body: `Barrel fires under the escalators. ${rebel.short}'s people are locking shields, and Gant's line is coming down the ramp in no particular hurry. Somebody is throwing ration tins. They're full, which is the scary part.`,
@@ -1418,7 +1429,7 @@ function rollEmergentEvent(W) {
   // 5. Compliance sweep (WANTED makes it likelier and pricier)
   const wanted = p.heat >= 70;
   if (!c2 && (p.heat >= 48 || (hasContraband(W) && W.district.lockdownDays > 0)) && p.loc !== GBD.homeLoc(W) && simRng(W) < (wanted ? 0.55 : 0.36) + GBW.sweepAdd(W)) {
-    const cop = W.npcs.gant.jailedDays === 0 ? W.npcs.gant : W.npcs.hector;
+    const cop = (W.npcs.gant && W.npcs.gant.jailedDays === 0) ? W.npcs.gant : (W.npcs.hector || W.npcs.gant);
     W.pendingEvent = {
       id: 'ev_sweep', title: wanted ? 'WANTED: COMPLIANCE SWEEP' : 'COMPLIANCE SWEEP', cg: 'bg_spire', speaker: cop.id,
       body: `A light pins you against a wet girder. ${cop.short} steps through the steam with a scanner. It beeps the bad beep. "Pockets. Or we can do this upstairs."`,
@@ -1472,7 +1483,7 @@ function rollEmergentEvent(W) {
 
   // 10. The odd night
   if (simRng(W) < 0.16) {
-    if (W.district.riftLevel >= 36 && (p.loc === 'vault' || p.loc === 'pods')) {
+    if (W.district.riftLevel >= 36 && (p.loc === 'vault' || p.loc === 'pods') && me !== 'ghost' && me !== 'null') {
       W.pendingEvent = {
         id: 'ev_rift', title: 'THE CRACK GOES RED', cg: 'cg_awakening', speaker: 'ghost', speaker2: 'null',
         body: `The crack in the Vault wall goes red. Not glowing, exactly. More like blushing. Ghost is chalking fast. Null has his ear on the floor and his eyes closed.`,
@@ -1484,7 +1495,7 @@ function rollEmergentEvent(W) {
       };
       return W.pendingEvent;
     }
-    if (p.rep.corp >= 28 && p.compliance >= 55 && p.loc === 'spire') {
+    if (p.rep.corp >= 28 && p.compliance >= 55 && p.loc === 'spire' && me !== 'linda') {
       W.pendingEvent = {
         id: 'ev_corp_pitch', title: 'BEHIND THE GLASS', cg: 'cg_boardroom', speaker: 'linda',
         body: `Linda-09 has you up behind the glass. "I'll be direct. Two names from the Sluice, and your file goes to a different drawer. A nicer drawer. It's fine if you need a second."`,
@@ -1496,7 +1507,7 @@ function rollEmergentEvent(W) {
       };
       return W.pendingEvent;
     }
-    if (p.loc === 'baja' && W.npcs.kiki.jailedDays === 0) {
+    if (p.loc === 'baja' && W.npcs.kiki && W.npcs.kiki.jailedDays === 0) {
       W.pendingEvent = {
         id: 'ev_convoy', title: 'KIKI\'S VAN', cg: 'cg_heist', speaker: 'kiki',
         body: `Headlights through the fog. Kiki's van fishtails into the Sluice with the back doors already open, crates steaming. Sirens somewhere behind her. Not close. Yet.`,
@@ -1734,7 +1745,7 @@ function resolveEventChoice(W, choiceIdx, viaMercy = false) {
       p.rep.corp = simClamp(p.rep.corp + 12, -100, 100);
       p.compliance = simClamp(p.compliance + 10, 0, 100);
       shiftPlayerRel(W, 'kiki', -28, -25);
-      W.npcs.kiki.heat = simClamp(W.npcs.kiki.heat + 25, 0, 100);
+      if (W.npcs.kiki) W.npcs.kiki.heat = simClamp(W.npcs.kiki.heat + 25, 0, 100);
       GBD.deed(W, 'snitch');
       msg = 'You call it in. Kiki gets away. Kiki also saw you on the phone.';
       break;
@@ -1782,8 +1793,9 @@ function eligibleEndings(W) {
   const rebelAllies = Object.values(W.npcs).filter(n => n.faction === 'rebel' && n.pRel.aff >= 45).length;
   if (p.rep.rebel >= 65 && (W.district.unrest >= 55 || rebelAllies >= 2)) out.push('revolution');
   if (p.rep.union >= 60 && p.home !== 'capsule' && GBW.cityOf(GBD.homeLoc(W)) === 1 && p.debt === 0 && p.heat < 30) out.push('guildmaster');
-  if (p.rep.occult >= 60 && s.wit >= 55 && (W.npcs.ghost.pRel.aff >= 55 || W.npcs.face.pRel.aff >= 55)) out.push('conduit');
-  if (W.npcs.kiki.pRel.aff >= 65 && p.credits >= 550 && s.nerve >= 45) out.push('border_runner');
+  const pa = id => W.npcs[id] ? W.npcs[id].pRel.aff : (p.lifeId === id ? 100 : 0); // being them counts
+  if (p.rep.occult >= 60 && s.wit >= 55 && (pa('ghost') >= 55 || pa('face') >= 55)) out.push('conduit');
+  if (pa('kiki') >= 65 && p.credits >= 550 && s.nerve >= 45) out.push('border_runner');
   const c2friends = Object.values(W.npcs).filter(n => GBW.cityOf(n.home) === 2 && n.pRel.aff >= 50).length;
   if (p.home === 'unit' && c2friends >= 2) out.push('franchise');
   if (W.day >= _YEAR_DAYS) out.push('survivor');

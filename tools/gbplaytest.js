@@ -1,6 +1,6 @@
 // GATEBOX playtest bot: plays the real page in Chromium by pressing the buttons a player can see.
 // Logs every string drawn per screen, flags text that runs off-screen or gets cut, odd tokens, stuck screens,
-// and page errors. Usage: node tools/gbplaytest.js [steps=4000] [runs=3] [shots=0]
+// and page errors. Usage: node tools/gbplaytest.js [steps=4000] [runs=3] [shots=0] [lives=1]
 'use strict';
 const path = require('path');
 const fs = require('fs');
@@ -17,7 +17,7 @@ function install() {
   const L = window.__PT = { strs: {}, issues: [], clicks: {}, modes: {}, cut: {} };
   const mode = () => {
     const W = UI.W;
-    if (!W || ['boot', 'title', 'help', 'chronicle', 'create', 'ending'].includes(UI.mode)) return UI.mode;
+    if (!W || ['boot', 'title', 'help', 'chronicle', 'create', 'lives', 'ending'].includes(UI.mode)) return UI.mode;
     if (W.pendingCombat) return 'combat';
     if (UI.after) return 'after';
     if (W.pendingEvent) return 'event:' + (W.pendingEvent.kind || 'misc');
@@ -129,6 +129,8 @@ function step(seed) {
     await page.waitForTimeout(600);
     await page.evaluate(install);
     await page.evaluate(`window.__step = ${step}`);
+    // lives=1: every life unlocked, and each run starts as a different citizen
+    if (arg('lives')) await page.evaluate(run => { const m = loadMeta(); m.lives = CITIZENS.map(c => c.id); store(META_KEY, m); UI.startLife(CITIZENS[(run * 7 + 3) % CITIZENS.length].id); }, run);
     let shotN = 0;
     for (let s = 0; s < STEPS; s += 25) {
       const info = await page.evaluate(([s0, run]) => {

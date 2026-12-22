@@ -8,7 +8,7 @@ const GBD = (() => {
   const R = W => simRng(W);
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const N = (W, id) => (id && W.npcs[id]) || null;
-  const short = (W, id) => (N(W, id) ? N(W, id).short : id);
+  const short = (W, id) => (N(W, id) ? N(W, id).short : CITIZEN_MAP[id] ? CITIZEN_MAP[id].short : id);
   const fill = (W, s, ctx = {}) => String(s)
     .replace(/\{P\}/g, W.player.name)
     .replace(/\{A\}/g, ctx.A ? short(W, ctx.A) : '')
@@ -34,7 +34,7 @@ const GBD = (() => {
     W.authY = W.authY === undefined ? p.auth : W.authY;
     // Old saves: add the GATEBOX 2 citizens
     for (const c of CITIZENS) {
-      if (W.npcs[c.id]) continue;
+      if (W.npcs[c.id] || c.id === p.lifeId) continue;
       W.npcs[c.id] = {
         id: c.id, name: c.name, short: c.short, age: c.age, role: c.role, faction: c.faction,
         home: c.home, work: c.work, hangout: c.hangout, loc: c.schedule[0], portrait: c.portrait, col: c.col,
@@ -87,6 +87,7 @@ const GBD = (() => {
   const SHOW_W = { arc: 9, snitch: 8, mercy: 7, milestone: 6, defect: 6, riot: 5, arrest: 5, romance: 4, care: 4, brawl: 3, loan: 2, job: 2 };
   function buildShow(W) {
     const p = W.player;
+    if (p.lifeId === 'face') return; // you are the show now: BROADCAST
     if (p.auth < W.authY - 4) story(W, 'care');
     W.authY = p.auth;
     // Face broadcasts from a basement in City One. City Two news doesn't reach him, except what you bring back.
@@ -186,6 +187,7 @@ const GBD = (() => {
     if (fx.fight) out.startCombat = fx.fight;
     if (fx.end) { sealEnding(W, fx.end); out.ended = true; }
     if (typeof GBW !== 'undefined') GBW.fx(W, fx);
+    if (typeof GBL !== 'undefined') GBL.fx(W, fx);
     return out;
   }
 
@@ -324,7 +326,7 @@ const GBD = (() => {
     const n = N(W, id); if (!n || n.jailedDays > 0 || n.injuredDays > 0) return null;
     const st = arcState(W, id);
     if (W.day - st.last < 2) return null;
-    const b = currentBeat(W, id); if (!b) return null;
+    const b = currentBeat(W, id); if (!b || (typeof GBL !== 'undefined' && GBL.mentions(W, b))) return null;
     const where = b.at === 'home' ? homeLoc(W) : (b.at || n.loc);
     if (W.player.loc !== where) return null;
     if (b.at === 'home' && n.loc !== where) return null;
@@ -372,7 +374,7 @@ const GBD = (() => {
       if (i === j) continue;
       const key = here[i].id + ':' + here[j].id;
       const ps = PAIR_SCENES[key];
-      if (!ps || (W.seenPair[key] && W.day - W.seenPair[key] < 21)) continue;
+      if (!ps || (typeof GBL !== 'undefined' && GBL.mentions(W, ps)) || (W.seenPair[key] && W.day - W.seenPair[key] < 21)) continue;
       W.seenPair[key] = W.day;
       return (W.pendingEvent = {
         id: 'pair_' + key, kind: 'witness', wk: 'pair', a: here[i].id, b: here[j].id,
@@ -417,7 +419,7 @@ const GBD = (() => {
       { label: `Leave them be.`, care: 1, fx: { aff: { [a.id]: 2, [b.id]: 2 } }, say: [['', `You saw nothing. They both know you saw. Everyone is very polite about it.`]] },
       { label: `Say hi.`, fx: { aff: { [a.id]: 4, [b.id]: 4 } }, say: [[a.id, `Oh. Hi. Hey. We were just. Hi.`]] },
       { label: `Tell Tama.`, fx: { aff: { [a.id]: -6, [b.id]: -6, tama: 4 }, rumor }, say: [['tama', `Hmph. Took them long enough. I gave it three more weeks.`]] },
-    ];
+    ].filter(c => N(W, 'tama') || c.label !== 'Tell Tama.');
     else choices = [
       { label: `Cover it yourself.`, fx: { cost: Math.min(60, Math.max(20, a.debt)), aff: { [a.id]: 18, [b.id]: 6 }, npc: { [a.id]: { debt: -60 }, [b.id]: { cr: 30 } }, deed: 'mercy' }, say: [[a.id, `You don't. You didn't have to. ...Okay. Okay, thank you.`]] },
       { label: `Back ${b.short}.`, fx: { aff: { [b.id]: 10, [a.id]: -10 }, npc: { [a.id]: { cr: -30 }, [b.id]: { cr: 30 } } }, say: [[b.id, `See. Even they think you should pay.`]] },
