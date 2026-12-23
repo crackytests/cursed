@@ -5,7 +5,7 @@ const FOE_ALL = ['ironmane', 'glassreach', 'choir', 'serenity', 'ossuary', 'skim
 const B = { on: 0, us: [], them: [], fx: [], mode: 'march', t: 0 };
 function squad(side, kinds, dead) { // kinds: [[sprite, count], ...], drawn in ranks
   const list = kinds.flatMap(([k, n]) => Array(n).fill(k)), out = [];
-  list.forEach((k, i) => { const row = i % 5, rank = i / 5 | 0, y = 262 + row * 24 + (rank & 1) * 8, goal = 250 - rank * 78 - row * 9 - (hash(i, side) * 16 | 0);
+  list.forEach((k, i) => { const row = i % 3, rank = i / 3 | 0, y = 276 + row * 42 + (rank & 1) * 10, goal = 250 - rank * 112 - [30, 76, 0][row] - (hash(i, side) * 16 | 0);
     out.push({ k, side, y, x: side > 0 ? goal - 420 : W - goal + 420, goal: side > 0 ? goal : W - goal, sp: 2.6 + hash(i, side, 3) * 1.4, ph: hash(i, side, 7) * 20 | 0, st: 'run', dead: 0 }); });
   out.slice().sort((a, b) => hash(a.y, a.goal) - hash(b.y, b.goal)).slice(0, dead).forEach((u, i) => u.dead = 30 + i * 90 / Math.max(1, dead) | 0); return out;
 }
@@ -22,7 +22,7 @@ function battleStep() {
   for (const u of all) {
     if (B.mode === 'march') { const d = u.goal - u.x; if (Math.abs(d) > u.sp) { u.x += Math.sign(d) * u.sp * 1.5; u.st = 'run'; } else u.st = 'run'; }
     if (B.mode === 'clash' && u.st !== 'down') {
-      const line = W / 2 - u.side * (22 + (Math.abs(u.goal - W / 2) - 134) * .45); if (Math.abs(line - u.x) > 5) { u.x += Math.sign(line - u.x) * u.sp * 1.7; u.st = 'run'; } else { u.st = (B.t + u.ph) % 26 < 13 ? 'hit' : 'run'; if ((B.t + u.ph) % 26 === 0) { B.fx.push({ x: u.x + u.side * 34, y: u.y - 36, t: 0, k: 'spark' }); if (hash(B.t, u.ph) < .3) sfx(hash(u.ph, B.t) < .5 ? 'clang' : 'shot'); } }
+      const line = W / 2 - u.side * (62 + (Math.abs(u.goal - W / 2) - 134) * .8); if (Math.abs(line - u.x) > 5) { u.x += Math.sign(line - u.x) * u.sp * 1.7; u.st = 'run'; } else { u.st = (B.t + u.ph) % 26 < 13 ? 'hit' : 'run'; if ((B.t + u.ph) % 26 === 0) { B.fx.push({ x: u.x + u.side * 60, y: u.y - 50, t: 0, k: 'spark' }); if (hash(B.t, u.ph) < .3) sfx(hash(u.ph, B.t) < .5 ? 'clang' : 'shot'); } }
       if (u.dead && B.t > 50 + u.dead) { u.st = 'down'; for (let i = 0; i < 4; i++) B.fx.push({ x: u.x + i * 9 - 14, y: u.y - 4, t: -i, k: 'dust' }); } }
     if (B.mode === 'after' && u.st !== 'down') { if (u.side === B.win) { u.x += u.side * .9; u.st = 'run'; } else { u.x -= u.side * u.sp * 1.9; u.st = 'flee'; } }
     if (u.st !== 'down' && (B.t + u.ph) % 16 === 0) B.fx.push({ x: u.x - u.side * 26, y: u.y - 2, t: 0, k: 'dust' });
@@ -39,8 +39,8 @@ function drawBattle() {
 async function until(fn, max) { for (let i = 0; i < max && !fn(); i++) { if (held.b) battleStep(); await nextFrame(); } }
 // o: { foe: clan id, win, lancers, foot, lost, phases, sprites }
 async function battle(o) {
-  const s = G.sim.state, tot = Math.max(1, o.lancers + o.foot), n = clamp(Math.round(tot / 4.5), 5, 15), nl = clamp(Math.round(n * o.lancers / tot), o.lancers ? 1 : 0, n);
-  const foe = s.neighbors[o.foe], fn = clamp(Math.round(foe.strength / 6), 6, 14), ours = clamp(Math.round(n * o.lost / tot), o.lost ? 1 : 0, n - 1);
+  const s = G.sim.state, tot = Math.max(1, o.lancers + o.foot), n = clamp(Math.round(tot / 7), 4, 9), nl = clamp(Math.round(n * o.lancers / tot), o.lancers ? 1 : 0, n);
+  const foe = s.neighbors[o.foe], fn = clamp(Math.round(foe.strength / 9), 4, 9), ours = clamp(Math.round(n * o.lost / tot), o.lost ? 1 : 0, n - 1);
   Object.assign(B, { mode: 'march', t: 0, fx: [], win: o.win ? 1 : -1, names: [s.clanName, foe.name] });
   B.us = squad(1, [['lancer', nl], ['foot', n - nl]], ours); B.them = squad(-1, [[o.foe, fn]], o.win ? Math.ceil(fn * .55) : Math.ceil(fn * .15));
   const bar = V.bar; V.bar = 0; bust(null); T = null; bg('field'); music('battle'); sfx('horn'); await wait(20); V.over = drawBattle; V.tick = battleStep;

@@ -23,7 +23,7 @@ const server = http.createServer((q, r) => { const f = path.join(root, decodeURI
   await pg.goto(`http://127.0.0.1:${server.address().port}/kdpx/index.html`);
   await pg.evaluate(async seed => {
     const mt = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
-    window.loop = () => {}; let a = seed; window.rnd01 = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
+    window.loop = () => {}; let a = seed; window.rnd01 = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
     window.F = async (n, k) => { if (k) tap[k] = 1; for (let i = 0; i < n; i++) { step(); await mt(); } };           // run n frames, tapping k on the first
     window.look = () => { render(); };
     window.pass = async (stop, max = 400) => { for (let i = 0; i < max && !stop(); i++) await F(3, 'a'); if (!stop()) throw new Error('stuck: ' + JSON.stringify({ T: T && T.lines, m: MENUS.map(m => m.items.map(i => i.t)) })); };
@@ -63,7 +63,7 @@ const server = http.createServer((q, r) => { const f = path.join(root, decodeURI
           if (MENUS.some(m => m.items.some(i => i.t === 'QUIT TO TITLE')) && k === 'a') k = 'b'; if (V.over && V.low && s && !MENUS.length && rnd01() < .25 && !G.quit) G.spot = 7;
           await F(4, k); presses++; if (presses % 25 === 0) look(); mark(); const now = JSON.stringify([s && s.year, s && s.season, s && s.actionsLeft, T && T.lines[0], G.spot, MENUS.map(m => m.i), V.bg, G.mapId]); same = now === last ? same + 1 : 0; last = now; if (same > 150) throw new Error('stall at ' + now); }
         return { presses, most, seen, over: [...new Set(over)], state: S() && { y: S().year, fame: S().fame, people: S().people } }; }, +(arg.secs || 50));
-      console.log(JSON.stringify(r, null, 1)); if (r.over.length) errs.push('LAYOUT ' + r.over.slice(0, 8).join(' | '));
+      console.log(JSON.stringify(r, null, 1)); if (r.most < 2 || !r.seen.battle) errs.push('BOT saw too little: year ' + r.most); if (r.over.length) errs.push('LAYOUT ' + r.over.slice(0, 8).join(' | '));
     }
   } catch (e) { errs.push('TEST ' + e.message); await shot('fail').catch(() => {}); }
   await br.close(); server.close(); console.log(errs.length ? 'FAIL\n' + [...new Set(errs)].slice(0, 12).join('\n') : 'PASS: no errors'); process.exit(errs.length ? 1 : 0);
