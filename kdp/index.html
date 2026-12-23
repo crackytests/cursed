@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KING OF WARDRAGON PASS — Pretend Co. [Post-War Chronicle]</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="moebius.css">
+</head>
+<body class="bd-paper">
+<div id="app">
+
+  <!-- TOP STATUS BAR (Hidden on Title/Creation) -->
+  <header id="topbar" class="hidden">
+    <div class="brand-box">
+      <div class="clan-crest" id="top-emblem">☼</div>
+      <div>
+        <div class="clan-title" id="top-clan-name">CLAN SIGNAL-RIB</div>
+        <div class="clan-sub" id="top-clan-sub">YEAR 1 · THE OPEN SIGNAL</div>
+      </div>
+    </div>
+
+    <div class="res-strip" id="top-res-strip">
+      <div class="res-pill season-pill" id="pill-season">I · STATIC</div>
+      <div class="res-pill" title="Clan Population (and mounted Chrome Lancers)"><span class="k">FOLK</span><span class="v" id="res-people">400</span></div>
+      <div class="res-pill" title="Chrome Centaur Lancers"><span class="k">LANCERS</span><span class="v" id="res-lancers">30</span></div>
+      <div class="res-pill" title="Chrome Steeds & Chassis Herds"><span class="k">STEEDS</span><span class="v" id="res-steeds">140</span></div>
+      <div class="res-pill" id="pill-food" title="Hydroponic & Lichen Rations"><span class="k">FOOD</span><span class="v" id="res-food">300</span></div>
+      <div class="res-pill" title="Salvage Parts, Glass & Trade Goods"><span class="k">GOODS</span><span class="v" id="res-goods">90</span></div>
+      <div class="res-pill magic" title="Signal Magic Reservoir"><span class="k">SIGNAL</span><span class="v" id="res-magic">8</span></div>
+      <div class="res-pill" id="pill-mood" title="Clan Morale"><span class="k">MOOD</span><span class="v" id="res-mood">Hopeful</span></div>
+      <div class="res-pill fame" title="Clan Renown across Wardragon Pass"><span class="k">FAME</span><span class="v" id="res-fame">30</span></div>
+    </div>
+
+    <div class="top-actions">
+      <button class="btn sm dark" id="btn-save">SAVE</button>
+      <button class="btn sm dark" id="btn-manual">LORE</button>
+      <button class="btn sm dark" id="btn-mute" title="Toggle Synth Audio">SFX ON</button>
+      <button class="btn sm dark" id="btn-title">TITLE</button>
+    </div>
+  </header>
+
+  <!-- 7-TAB KoDP RIBBON BAR -->
+  <nav id="ribbon" class="hidden" aria-label="Clan governance screens">
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-tab="hold" id="tab-hold"><span class="num">[1]</span>HOLD</button>
+      <button class="nav-tab" data-tab="ring" id="tab-ring"><span class="num">[2]</span>CLAN RING</button>
+      <button class="nav-tab" data-tab="map" id="tab-map"><span class="num">[3]</span>PASS MAP</button>
+      <button class="nav-tab" data-tab="diplo" id="tab-diplo"><span class="num">[4]</span>DIPLOMACY</button>
+      <button class="nav-tab" data-tab="war" id="tab-war"><span class="num">[5]</span>WAR &amp; RAIDS</button>
+      <button class="nav-tab" data-tab="myth" id="tab-myth"><span class="num">[6]</span>SHRINES &amp; HEROQUESTS</button>
+      <button class="nav-tab" data-tab="saga" id="tab-saga"><span class="num">[7]</span>SAGA &amp; CROWN</button>
+    </div>
+
+    <div class="turn-controls">
+      <div class="ap-badge" id="ap-badge">ACTIONS: 2 / 2</div>
+      <button class="btn primary" id="btn-end-season">END SEASON &rarr;</button>
+    </div>
+  </nav>
+
+  <!-- MAIN VIEWS -->
+  <main id="views">
+
+    <!-- VIEW: TITLE SCREEN -->
+    <section id="view-title" class="view active">
+      <div class="title-hero">
+        <img src="img/title_keyart.png" alt="Chrome centaur riders and CRT mystic overlooking Wardragon Pass">
+        <div class="title-vignette"></div>
+        <div class="title-caption">
+          <div class="title-eyebrow">PRETEND CO. CHRONICLE SERIES · 1999 · POST-WAR WAR WORLD</div>
+          <h1 class="title-h1">KING OF<br><span>WARDRAGON PASS</span></h1>
+          <div class="title-lead">
+            Centuries after the War broke the world over the One Who Belonged to Himself, eight scarred clans shelter in the canyon shadow of the sleeping Wardragon. Guide your seven-seat Clan Ring, trade across the Glass Flats, walk the Before-Time Myths in interactive Heroquests, and unite Wardragon Pass beneath one crown.
+          </div>
+        </div>
+      </div>
+
+      <aside class="title-sidebar">
+        <div>
+          <div class="title-folio-stamp">
+            <div class="k">ALBUM FOLIO N° 01 // SIGNAL-RIB ARCHIVE</div>
+            <div class="t">Begin Your Saga</div>
+          </div>
+
+          <div class="title-btn-stack">
+            <button class="btn primary" id="btn-new-create"><span>NEW CLAN (7-MYTH CREATION)</span><span>&rarr;</span></button>
+            <button class="btn teal" id="btn-continue"><span>CONTINUE SAVED CHRONICLE</span><span>&rarr;</span></button>
+            <button class="btn" id="btn-open-load"><span>LOAD / MANAGE SLOTS</span><span>&rarr;</span></button>
+            <button class="btn" id="btn-title-manual"><span>FIELD GUIDE &amp; CONTINUITY</span><span>?</span></button>
+          </div>
+
+          <div class="preset-strip">
+            <div style="font-family:var(--mono);font-size:10.5px;color:var(--ink-soft);margin-bottom:6px;font-weight:700;">OR QUICK-START AN ICONIC CLAN:</div>
+            <div id="preset-list"></div>
+          </div>
+        </div>
+
+        <div class="title-note" id="title-meta-note">
+          <strong>THE LAW OF THE PASS:</strong> Keep the Signal burning. Never weld a door shut out of fear.
+        </div>
+      </aside>
+    </section>
+
+    <!-- VIEW: CLAN CREATION WIZARD -->
+    <section id="view-create" class="view"></section>
+
+    <!-- VIEW: TAB 1 — HOLD / TULA -->
+    <section id="view-hold" class="view"></section>
+
+    <!-- VIEW: TAB 2 — CLAN RING -->
+    <section id="view-ring" class="view"></section>
+
+    <!-- VIEW: TAB 3 — PASS MAP -->
+    <section id="view-map" class="view"></section>
+
+    <!-- VIEW: TAB 4 — DIPLOMACY & TRADE -->
+    <section id="view-diplo" class="view"></section>
+
+    <!-- VIEW: TAB 5 — WAR & RAIDS -->
+    <section id="view-war" class="view"></section>
+
+    <!-- VIEW: TAB 6 — SHRINES & HEROQUESTS -->
+    <section id="view-myth" class="view"></section>
+
+    <!-- VIEW: TAB 7 — SAGA, MYTH LIBRARY & CROWN -->
+    <section id="view-saga" class="view"></section>
+
+  </main>
+</div>
+
+<!-- MODAL LAYER -->
+<div id="modal-root" class="modal-backdrop hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<script src="kdpdata.js"></script>
+<script src="kdpmyth.js"></script>
+<script src="kdpevents.js"></script>
+<script src="kdpsim.js"></script>
+<script src="kdpaudio.js"></script>
+<script src="kdpui.js"></script>
+<script src="kdpmain.js"></script>
+</body>
+</html>
