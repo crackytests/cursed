@@ -25,6 +25,7 @@ const GBD = (() => {
     W.arcsDone = W.arcsDone || [];
     W.today = W.today || [];
     W.seenPair = W.seenPair || {};
+    for (const k of ['pendingShow', 'lastShow']) if (W[k] && !W[k].news) W[k] = null; // the show from before it was weekly
     if (W.arcDay === undefined) W.arcDay = 0;
     if (p.auth === undefined) p.auth = 100;
     p.deeds = p.deeds || {};
@@ -53,6 +54,7 @@ const GBD = (() => {
       if (n.loyal === undefined && p.crew.includes(n.id)) n.loyal = 6;
     }
     if (W.npcs.mercy) W.npcs.mercy.loc = homeLoc(W);
+    GBM.ensure(W);
     if (typeof GBW !== 'undefined') GBW.ensure(W);
     W.ver = 2;
     return W;
@@ -77,52 +79,93 @@ const GBD = (() => {
     p.titles = got;
   }
 
-  // ---------- Face's material for tonight ----------
+  // ---------- Face's material for this week ----------
   function story(W, k, a = null, b = null, extra = {}) {
     if (!W.today) W.today = [];
     W.today.push(Object.assign({ k, a, b, day: W.day }, extra));
-    if (W.today.length > 30) W.today.shift();
+    if (W.today.length > 80) W.today.shift(); // a week's worth
   }
 
   const SHOW_W = { arc: 9, snitch: 8, mercy: 7, milestone: 6, defect: 6, riot: 5, arrest: 5, romance: 4, care: 4, brawl: 3, loan: 2, job: 2 };
+  // Once a week. Something big (a riot, a front, the chicken) gets a special, if it's been a few days.
+  const SPECIAL = ['riot', 'front', 'kfc'];
+  function showDue(W) {
+    if (W.player.lifeId === 'face') return false; // you are the show now: BROADCAST
+    const gap = W.lastShow ? W.day - W.lastShow.day : W.day + 4; // the first one is on day 3
+    return gap >= 7 || (gap >= 4 && W.today.some(s => SPECIAL.includes(s.k)));
+  }
+  // The line he's gone longest without saying.
+  function freshLine(W, k) {
+    const said = W.said = W.said || {}, list = FACE_SHOW[k];
+    const at = i => said[k + i] || 0, min = Math.min(...list.map((_, i) => at(i)));
+    const i = simPick(W, list.map((_, i) => i).filter(i => at(i) === min));
+    said[k + i] = W.day + 1;
+    return list[i];
+  }
+  // The middle of the show: something that fits this week if there is one, and nothing twice until he's been through them all.
+  function pickBit(W) {
+    const can = b => {
+      const n = b.need || {}, cast = [...b.l, ...b.a.flatMap(a => a.say)].map(l => l[0]).filter(s => s !== 'caller' && s !== 'face');
+      if (n.omen && !(W.omens || []).includes(n.omen)) return false;
+      if (cast.some(id => !N(W, id) || N(W, id).asleep || N(W, id).jailedDays > 0)) return false;
+      return !GBL.mentions(W, b) && needOk(W, n, null) && GBM.cardOk(W, n, []);
+    };
+    const pool = SHOW_BITS.filter(can);
+    const seen = W.bits = W.bits || [];
+    let left = pool.filter(b => !seen.includes(b.id));
+    if (!left.length) { W.bits = pool.length > 1 ? seen.slice(-1) : []; left = pool.filter(b => !W.bits.includes(b.id)); }
+    if (!left.length) return null;
+    let r = R(W) * left.reduce((a, b) => a + (b.w || 1), 0);
+    const b = left.find(b => (r -= b.w || 1) < 0) || left[0];
+    W.bits.push(b.id);
+    return b;
+  }
   function buildShow(W) {
     const p = W.player;
-    if (p.lifeId === 'face') return; // you are the show now: BROADCAST
-    if (p.auth < W.authY - 4) story(W, 'care');
+    if (p.lifeId === 'face') return;
+    if (p.auth < W.authY - 10) story(W, 'care');
     W.authY = p.auth;
     // Face broadcasts from a basement in City One. City Two news doesn't reach him, except what you bring back.
     const far = id => id && CITIZEN_MAP[id] && GBW.cityOf(CITIZEN_MAP[id].home) === 2;
+    const known = id => !!(N(W, id) && N(W, id).pRel.met && N(W, id).pRel.aff >= 18);
     const pool = W.today.filter(s => FACE_SHOW[s.k] && (s.k === 'road' || s.k === 'kfc' || !(far(s.a) || far(s.b))));
-    pool.sort((x, y) => (SHOW_W[y.k] || 1) - (SHOW_W[x.k] || 1) || (R(W) - 0.5));
+    const val = s => (SHOW_W[s.k] || 1) + (known(s.a) || known(s.b) ? 3 : 0) + (SPECIAL.includes(s.k) ? 6 : 0) + (W.day - (s.day || W.day)) * -0.2;
+    pool.sort((x, y) => val(y) - val(x) || (R(W) - 0.5));
     const picked = [], used = new Set();
-    for (const s of pool) {
-      const key = s.k + ':' + (s.a || '') + (s.b || '');
-      if (used.has(key) || used.has(s.k + '!') && picked.length >= 2) continue;
-      used.add(key); used.add(s.k + '!');
+    for (const s of pool) { // three different kinds of news, not three arrests
+      if (used.has(s.k) || picked.length >= 3) continue;
+      used.add(s.k);
       picked.push(s);
-      if (picked.length >= 3) break;
     }
-    const lines = [simPick(W, FACE_SHOW.open)];
-    if (!picked.length) lines.push(simPick(W, FACE_SHOW.quiet));
-    for (const s of picked) lines.push(fill(W, simPick(W, FACE_SHOW[s.k]), { A: s.a, B: s.b, L: s.loc, F: s.f, T: s.t }));
+    const news = [['face', freshLine(W, 'open')]];
+    if (!picked.length) news.push(['face', freshLine(W, 'quiet')]);
+    for (const s of picked) news.push(['face', fill(W, freshLine(W, s.k), { A: s.a, B: s.b, L: s.loc, F: s.f, T: s.t })]);
+    const b = pickBit(W), put = l => l.map(([sp, t]) => [sp, fill(W, t)]);
+    const bit = b && { id: b.id, h: fill(W, b.h), l: put(b.l), q: fill(W, b.q), a: b.a.map(x => ({ t: x.t, fx: x.fx, say: put(x.say) })) };
     let callin = null;
-    const odds = W.flags.face_callins ? 0.75 : 0.45;
+    const end = [];
     const cands = W.board.filter(c => !c.callin && c.giverId && N(W, c.giverId));
-    if (cands.length && R(W) < odds) {
+    if (cands.length && R(W) < (W.flags.face_callins ? 1 : 0.7)) {
       const c = simPick(W, cands);
       c.callin = 1;
-      c.pay = Math.round(c.pay * (hasTitle(W, 'listener') ? 1.25 : 1.1));
+      c.pay = Math.round(c.pay * (hasTitle(W, 'listener') ? 1.4 : 1.2));
       callin = c.id;
-      lines.push(fill(W, simPick(W, FACE_SHOW.callin), { A: c.giverId }));
+      end.push(['face', fill(W, freshLine(W, 'callin'), { A: c.giverId })]);
     }
-    lines.push(simPick(W, FACE_SHOW.close));
+    end.push(['face', freshLine(W, 'close')]);
     W.today = [];
-    W.lastShow = { day: W.day, lines, callin };
-    // Only nights that touch you (or people you know) interrupt; the rest wait in the archive.
-    const known = id => id === p.name || (N(W, id) && N(W, id).pRel.met && N(W, id).pRel.aff >= 18);
-    const big = ['arc', 'snitch', 'mercy', 'riot', 'care', 'front', 'kfc', 'omen'];
-    if (callin || picked.some(s => big.includes(s.k) || known(s.a) || known(s.b))) { W.pendingShow = W.lastShow; deed(W, 'shows'); }
+    W.pendingShow = W.lastShow = { day: W.day, news, bit, end, callin };
+    deed(W, 'shows');
     return W.lastShow;
+  }
+  // You talk back. Once per show.
+  function answerShow(W, i) {
+    const S = W.lastShow, a = S && S.bit && S.bit.a[i];
+    if (!a || S.ans !== undefined) return { ok: false, msg: '' };
+    if (a.fx.cost && W.player.credits < a.fx.cost) return { ok: false, msg: `Need ${a.fx.cost} Cr.` };
+    S.ans = i;
+    applyFx(W, a.fx, {});
+    return { ok: true, msg: 'You\'re on the air.' };
   }
 
   // ---------- needs & effects ----------
@@ -184,21 +227,22 @@ const GBD = (() => {
     if (fx.jail) { p.jailedDays = fx.jail; p.loc = 'spire'; }
     if (fx.rumor) pushRumor(W, fill(W, fx.rumor), ctx.npc || null, 1, (N(W, ctx.npc) || {}).faction || 'union', [ctx.npc].filter(Boolean), true);
     if (fx.wire) pushWire(W, fill(W, fx.wire), 'life', p.loc);
-    if (fx.fight) out.startCombat = fx.fight;
+    if (fx.fight || fx.finFight) out.startCombat = fx.fight || fx.finFight;
     if (fx.end) { sealEnding(W, fx.end); out.ended = true; }
     if (typeof GBW !== 'undefined') GBW.fx(W, fx);
     if (typeof GBL !== 'undefined') GBL.fx(W, fx);
+    GBM.fx(W, fx, ctx);
     return out;
   }
 
   function roll(W, check) {
     const s = effStats(W);
-    const score = check.s.reduce((a, k) => a + (s[k] || 0), 0) + simInt(W, 30) + (check.bonus || 0);
+    const score = check.s.reduce((a, k) => a + (s[k] || 0), 0) + simInt(W, 30) + (check.bonus || 0) + GBM.checkBonus(W);
     return score >= check.dc;
   }
   function odds(W, check) {
     const s = effStats(W);
-    const base = check.s.reduce((a, k) => a + (s[k] || 0), 0) + (check.bonus || 0);
+    const base = check.s.reduce((a, k) => a + (s[k] || 0), 0) + (check.bonus || 0) + GBM.checkBonus(W);
     const need = check.dc - base; // roll is 0..29
     return need <= 4 ? 'GOOD ODDS' : need <= 18 ? 'FAIR ODDS' : 'LONG SHOT';
   }
@@ -209,7 +253,7 @@ const GBD = (() => {
     const p = W.player;
     return {
       cr: p.credits, debt: p.debt, heat: p.heat, stress: p.stress, hp: p.hp, comp: p.compliance, auth: p.auth, menu: p.menu,
-      jail: p.jailedDays, rep: Object.assign({}, p.rep), st: Object.assign({}, p.stats),
+      jail: p.jailedDays, hab: p.rr.habit, rr: W.rerun, rep: Object.assign({}, p.rep), st: Object.assign({}, p.stats),
       aff: Object.fromEntries(Object.values(W.npcs).map(n => [n.id, n.pRel.aff])),
       d: { unrest: W.district.unrest, rationSupply: W.district.rationSupply, podQuota: W.district.podQuota, riftLevel: W.district.riftLevel },
       inv: W.player.inv.reduce((a, x) => a + x.qty, 0),
@@ -230,6 +274,8 @@ const GBD = (() => {
     }
     for (const k of Object.keys(s1.st)) if (s1.st[k] !== s0.st[k]) out.push(`${k[0].toUpperCase() + k.slice(1)} ${sg(s1.st[k] - s0.st[k])}`);
     if (s1.inv !== s0.inv) out.push(`Pack ${sg(s1.inv - s0.inv)} item${Math.abs(s1.inv - s0.inv) > 1 ? 's' : ''}`);
+    if (s1.hab !== s0.hab) out.push(`Rerun habit ${sg(s1.hab - s0.hab)}`);
+    if (s1.rr !== s0.rr) out.push(`Rerun around ${sg(s1.rr - s0.rr)}`);
     if (s1.jail > s0.jail) out.push(`Holding: ${s1.jail} days`);
     return out;
   }
@@ -498,18 +544,20 @@ const GBD = (() => {
     res.pass = pass;
     res.msg = lines.length ? lines[lines.length - 1][1] : 'Done.';
     if (typeof GBW !== 'undefined') GBW.afterScene(W, ev, res);
+    GBM.afterScene(W, ev, res, fx);
+    res.ended = W.player.ended;
     return res;
   }
 
   // ---------- Contracts: approaches ----------
-  const STD = { deliver: 'HAND IT OVER', collect: 'TALK IT OUT', audit: 'FILE IT', rally: 'TAKE THE FLOOR', splice: 'DO THE SPLICE', favor: 'HAND IT OVER' };
+  const STD = { deliver: 'HAND IT OVER', collect: 'TALK IT OUT', audit: 'FILE IT', rally: 'TAKE THE FLOOR', splice: 'DO THE SPLICE', favor: 'HAND IT OVER', gig: 'GO IN' };
   const STD_CHK = { deliver: ['nerve'], collect: ['charm', 'wit'], rally: ['charm', 'wit'], splice: ['chrome', 'wit'] };
   const STD_DC = { deliver: 38, collect: 36, rally: 45, splice: 46 };
   function approaches(W, c) {
     const out = [];
     const bonus = c.scouted ? 15 : 0;
     const hint = (s, dc) => odds(W, { s, dc: dc + (s.length === 1 ? -18 : 0), bonus });
-    out.push({ id: 'standard', label: STD[c.kind] || 'DO IT', hint: STD_CHK[c.kind] ? hint(STD_CHK[c.kind], STD_DC[c.kind]) : 'SURE THING' });
+    out.push({ id: 'standard', label: STD[c.kind] || 'DO IT', hint: STD_CHK[c.kind] ? hint(STD_CHK[c.kind], STD_DC[c.kind]) : c.kind === 'gig' ? 'SEE WHAT HAPPENS' : 'SURE THING' });
     if (c.kind === 'collect') out.push({ id: 'muscle', label: 'LEAN ON THEM', hint: hint(['grit', 'nerve'], 40) });
     if (c.kind !== 'favor' && !c.scouted) out.push({ id: 'scout', label: 'SCOUT FIRST', hint: 'COSTS A SLOT' });
     if (c.kind === 'deliver') out.push({ id: 'bribe', label: 'PAY THE PATROL', hint: '30 Cr', cost: 30 });
@@ -529,7 +577,7 @@ const GBD = (() => {
       p.activeContracts = p.activeContracts.filter(x => x.id !== c.id);
       p.credits += pay;
       p.completedContracts++;
-      if (rep) p.rep[c.faction] = clamp((p.rep[c.faction] || 0) + rep, -100, 100);
+      if (rep) p.rep[c.faction] = clamp((p.rep[c.faction] || 0) + GBM.jobRep(rep, p.rep[c.faction] || 0), -100, 100);
       updatePlayerCareer(W);
       advanceSlot(W);
       return { ok: true, msg };
@@ -667,7 +715,7 @@ const GBD = (() => {
   }
 
   return {
-    ensure, homeLoc, homeBg, isFixed, hasTitle, deed, updateTitles, story, buildShow,
+    ensure, homeLoc, homeBg, isFixed, hasTitle, deed, updateTitles, story, showDue, buildShow, answerShow,
     needOk, applyFx, roll, odds, snap, diff,
     careIdx, tier, visibleChoices, pushBack, pushCost, careAccount, mercyPlan, rentHook, mercyLine, mercyActivity,
     arcState, currentBeat, arcReady, rollArc, startArc, arcDone,

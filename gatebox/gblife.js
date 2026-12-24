@@ -48,7 +48,7 @@ const LIVES = {
     end: { title: 'TOP BILLING', epilogue: `The crack in the Vault wall closed on a Thursday. It didn't glow or bang. It just stopped being a crack. Under it there's a small, slightly crooked sign, in chalk: GHOST DID THIS. Whoever's on shift redoes it every week. There's a shift now. Ghost made a schedule.` } },
 
   face: { cmd: 'BROADCAST', at: 'vault',
-    intro: `You're Face. A backup of a mind, running on salvage in the Vault, with no mouth and a lot of screens. Every night at one you talk to the whole Undercity. You'd like the Spire to hear it too.`,
+    intro: `You're Face. A backup of a mind, running on salvage in the Vault, with no mouth and a lot of screens. At one in the morning you talk to the whole Undercity. You'd like the Spire to hear it too.`,
     jobs: [
       { title: 'THE JAMMER', pages: [['', `The Spire jammer hums at the top of the band. You think you've found a gap in it. A hiss where the hum should be.`]],
         choices: [
@@ -637,7 +637,7 @@ const GBL = (() => {
   function fx(W, f) {
     if (!f.amb || !me(W)) return;
     const p = W.player, was = p.lifeProg;
-    p.lifeProg = Math.max(0, Math.min(100, p.lifeProg + Math.round(f.amb * 0.6))); // ~1-2 months of role days
+    p.lifeProg = Math.max(0, Math.min(100, p.lifeProg + Math.round(f.amb * 0.45))); // ~2 months of role days
     if (was < 50 && p.lifeProg >= 50) pushWire(W, `People have started saying ${CITIZEN_MAP[me(W)].ambition.title} like it could actually happen.`, 'player');
   }
   // The ambition is real. Offer to close the book on it, again a month later if you keep living.
@@ -648,9 +648,9 @@ const GBL = (() => {
     const c = CITIZEN_MAP[me(W)];
     return (W.pendingEvent = GBW.scene(W, {
       title: c.ambition.title.toUpperCase(), cg: LOC_MAP[L.at].bg,
-      pages: [['', `It happened. ${c.ambition.desc} It's real now, and you did it. You can close the book on ${c.short}'s life here, or keep living it and see what comes next.`]],
+      pages: [['', `It's right there. ${c.ambition.desc} There's one day left between ${c.short} and that, and it's a real day, so it can go wrong. You can take it on now, or keep living and wait for a better one.`]],
       choices: [
-        { t: `Close the book: ${L.end.title}`, fx: { end: 'life_' + me(W) }, say: [['', `The city goes on. So does ${c.short}.`]] },
+        { t: `Tomorrow, then. Do it for real. (ENDING)`, fx: { lifeDay: 1 }, say: [['', `You tell people. It's strange, telling people. Now it's tomorrow.`]] },
         { t: 'Keep living.', fx: { stress: -10 }, say: [['', `There's always a next thing. You go find it.`]] } ],
     }, 'life', { id: 'life_done', speaker: null }));
   }

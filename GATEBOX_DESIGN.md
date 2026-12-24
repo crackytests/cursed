@@ -211,3 +211,41 @@ The idea: make the people deeper before making the map bigger. New citizens are 
   - `node tools/gbtest.js`: 35 checks (the 35th plays every life 120 days, then seals it). Every story (25) can be seen to its end; text fits (every box a player reads); tiers, rent, sleepers, WANTED, loyalty, save upgrade; 720 sim days; omens, rival, deck, fronts, both road trips, KFC, the franchise ending; citizen data whole; extra dialogue fits and rotates.
   - `node tools/gbplaytest.js steps=5000 runs=3 shots=1`: Chromium bot that plays like a person and logs every drawn string; flags cut text, bad tokens, page errors. `lives=1` starts each run as a different citizen.
   - `node tools/gbbrowser.js`: Chromium, 54 shots in `gatebox/shots/` (25–40 are phases 3–4, 41–54 are lives).
+
+## Phase 6: last jobs, money, RERUN (2026-12-24)
+
+- **Endings are jobs** (`PLANS`, `GBM.begin/startStep`). DISTRICT rows open a plan screen with a checklist (`GBM.reqs`): 60 days in town, rep 75-80, two finished stories from a list, money, plus one thing particular to that ending. Then three setups in three places (4 days apart, 0-2 points each) and a night in three parts. Checks get +3 per setup point and +5 per crew member, -10 flat. 4 of 6 points wins. Losing costs something and you can go again in 10 days. Letting Mercy choose every time never wins.
+- New Year's Eve (`NYE`) is the survivor ending: three scenes you can't fail. A citizen's own ending is three scenes (`LIFE_DAY`) with whoever likes them most and least; 3 of 6 points.
+- The ending screen has three pages: the moment, the epilogue, where everybody ended up (`GBM.fates`, from real sim state).
+- **SPEND IT** (Market tab): 10 district works (permanent rule changes), 10 comforts, 9 nights out. BUY SOMEBODY OUT costs 100 more every time, so there's always something to pay for.
+- **RERUN**: somebody's good day, skimmed off pod coolant. Big stress relief and +10 on checks that day; builds a habit (tolerance, shakes, lost days). Neighbors 21+ can get hooked: help them or sell to them. Never a gift. A card chain finds out GateBox lets it out on purpose, then: weld it shut, tell the show, take it over.
+- **Variety**: 2 gigs on the Board (jobs that open a scene, 15), 5 more sweeps and 3 more riots on a rotation with cooldowns, 12 more little things plus 8 RERUN cards, deck chance .15 to .22.
+- Practice slows: shift rep at 40 and 70, Board rep at 50, stats at 45, 65 and 80. Life ambition scale is now x0.45.
+- Files: `gatebox/gbmore.js` (content), `gatebox/gbmore2.js` (rules, `GBM.*`). `PART=0/4 .. 3/4 node tools/gbtest.js` runs the suite in parallel quarters.
+
+### FACE AT 1AM, rebuilt (2026-12-24)
+
+- All of Face's on-air copy is in `gatebox/gbshow.js`; rules are `showDue / buildShow / answerShow` in `gbdeep.js`. Replaces the old nightly show described above.
+- Airs once a week (about 56 a year). A riot, a front or the KFC trip can bring a special after 4 days. It no longer gets swallowed when you run a planned week.
+- Each show: up to three different kinds of news, one bit from `SHOW_BITS` (39: an argument, a caller, or Ghost), a question you can answer (or just listen), then sign-off and maybe a job. Bits don't repeat until he's done all that fit; some wait for the right week (an omen, your bank balance, high unrest). Lines are picked by longest unused.
+- What he believes: `ref/HOST_VOICE.md` section 4b. He likes trade. He's against force, lying and deciding for people. He says the hard thing plainly.
+
+### TODO: new images (not made yet, Codex was out of quota until Dec 26, 7:02 PM)
+
+Nine pictures are written up as wave 6 in `tools/gbgen.js`. The game asks for them by name already and shows an older picture until they exist (`CG_FALLBACK` in `gbmore.js`), so no code changes are needed.
+
+| Image | For | Standing in now |
+|---|---|---|
+| `cg_fin_table` | Syndicate, THE EMPTY CHAIR | `cg_heist` |
+| `cg_fin_hearing` | Executive, THE HEARING | `cg_boardroom` |
+| `cg_fin_gate` | Revolution, THE GATE | `cg_riot` |
+| `cg_fin_charter` | Guild, THE CHARTER | `cg_front` |
+| `cg_fin_signal` | Conduit, THE RADIO IN THE WALL | `cg_awakening` |
+| `cg_fin_road` | Interstate, THE LONG RUN | `bg_i80` |
+| `cg_fin_menu` | City Two, THE NIGHT THE MENU WENT DARK | `bg_gordita` |
+| `cg_newyear` | New Year's Eve | `cg_broadcast` |
+| `cg_rerun` | the drug | `bg_tenement_care` |
+
+1. `CXMODEL=gpt-6.1-sol node tools/gbgen.js wave=6 jobs=4`
+2. `python -I tools/gbpack.py`
+3. `node tools/gbbrowser.js`, then look at shots 13, 55-62.

@@ -181,7 +181,7 @@ const GBW = (() => {
     if (n.here && !here.length) return false;
     if (n.menuLt !== undefined && p.menu >= n.menuLt) return false;
     if (n.debtGe !== undefined && p.debt < n.debtGe) return false;
-    return GBD.needOk(W, n, null);
+    return GBM.cardOk(W, n, here) && GBD.needOk(W, n, null);
   }
   function weight(W, c) {
     let w = c.w || 1;
@@ -190,7 +190,8 @@ const GBW = (() => {
   }
   function drawCard(W, c) {
     const here = citizensAt(W, W.player.loc).filter(n => !GBD.isFixed(n) && !n.asleep);
-    const a = c.need && c.need.here ? simPick(W, here).id : null;
+    const on = here.filter(n => n.hooked);
+    const a = c.need && c.need.hooked ? simPick(W, on).id : c.need && c.need.here ? simPick(W, here).id : null;
     W.deckRecent.push(c.id);
     if (W.deckRecent.length > 8) W.deckRecent.shift();
     W.deckSeen++;
@@ -478,7 +479,8 @@ const GBW = (() => {
     if (want && ITEM_MAP[want]) add({ kind: 'favor', faction: fan.faction, giverId: fan.id, targetId: fan.id, itemId: want, loc: fan.loc,
       title: `Bring ${ITEM_MAP[want].short} to ${fan.short}`, desc: `${fan.short} has been thinking about ${ITEM_MAP[want].name} all week. Bring one by.`,
       pay: Math.round(ITEM_MAP[want].price * 1.65) + 35, repGain: 6, heatGain: 0 });
-    W.board = pool.slice(0, 6);
+    while (pool.length > 5) pool.splice(simInt(W, pool.length), 1);
+    W.board = pool.concat(GBM.gigs(W, 1));
   }
 
   // ---------- hooks from gbdeep ----------
@@ -527,6 +529,6 @@ const GBW = (() => {
   return {
     cityOf, inC2, ensure, newYear, omens, priceMul, payAdd, stressAdd, sweepAdd, endOfDay,
     rollRival, startRival, rollCard, drawCard, rollFront, joinFront, resolveFront,
-    roads, canTrip, startTrip, fare, board2, fx, afterScene, scene,
+    roads, canTrip, startTrip, fare, board2, fx, afterScene, scene, bind, short,
   };
 })();

@@ -916,80 +916,7 @@ const PAIR_SCENES = {
     lines: [['hector', `It's beeping again.`], ['carl', `That's a normal beep. Humans make that beep. When they're, uh, healthy.`]] },
 };
 
-// ---- FACE AT 1AM: broadcast copy in the host's voice ----
-const FACE_SHOW = {
-  open: [
-    `Okay. Hi. It's one in the morning, which means it's the show. Let's go.`,
-    `Hey, everybody who's still up. Okay so, a lot happened today. Some of it happened to you, probably.`,
-    `This is the Vault. I'm Face. The jammer's eating the top of the signal, so if I sound like I'm saying "ood evening," I'm not.`,
-    `Hi, chat. Hi, the three people in the Stacks with a working TV. I see you. I don't see you. I'm a TV.`,
-    `Okay, show time. I'm gonna go through the day. Stop me if you were there. You can't stop me. Anyway.`,
-  ],
-  close: [
-    `Anyway. Drink some water. Good night, man.`,
-    `That's the show. I don't know what tomorrow is. That's kind of the exciting part, right?`,
-    `Okay, that's it. Ghost says hi. Ghost did not say hi. I'm saying it for him.`,
-    `Go to bed. Or don't. I'm not your care unit. Good night.`,
-    `Same time tomorrow. Unless they cut my power. Then, uh, a different time.`,
-  ],
-  arrest: [
-    `So {A} walked {B} up to Spire holding today. Contraband. Which, I don't know, man. Everybody down here is a little contraband.`,
-    `{B} is in holding. {A} put them there. If you know {B}, bring them soup. The cots are clean. Mostly.`,
-    `Arrest report, I guess. {A}, {B}, holding, three days. I'm not saying it's wrong. I'm saying I said it on the air.`,
-  ],
-  brawl: [
-    `{A} and {B} got into it at {L}. {A} walked off with somebody else's money. Don't do that. Moral thing. Also practical thing.`,
-    `There was a fight at {L}. {A}, {B}. I don't know who started it. I know who has the bruise. It's {B}.`,
-  ],
-  loan: [
-    `{A} spotted {B} rent money today. Nobody made them. That's the whole show right there, honestly.`,
-    `Little thing. {A} covered {B}'s rent. That's it. That's the news. Good news is short down here.`,
-  ],
-  romance: [
-    `Rumor is {A} and {B} are, you know. A thing. I'm not gonna say more. I'm gonna say a little more. They shared a bowl.`,
-    `{A} and {B}. That's all I'm saying. Ghost thinks it's a big deal. Ghost thinks everything is a big deal.`,
-  ],
-  defect: [
-    `{B} is with {F} now. {A} talked them into it. People change sides. People grow sideways. It's fine.`,
-    `Big news, small voice: {B} switched to {F}. I think {A} did that. Good luck, {B}. I mean it.`,
-  ],
-  milestone: [
-    `{A} did the thing. The "{T}" thing. I don't know all the details. Congratulations anyway, {A}. Seriously.`,
-    `Okay, so {A} pulled off "{T}." I don't know if that's good for us. It's good for {A}. That counts.`,
-  ],
-  job: [
-    `Somebody named {P} did a job for {A} today. Got paid, too. See, there's work down here. It's just weird work.`,
-    `{P} ran a job for {A}. I'm not gonna ask what was in the box. I'm gonna ask a little. What was in the box, {P}?`,
-  ],
-  snitch: [
-    `Somebody talked to Compliance today. I'm not gonna say who. I'm looking at you, {P}. I'm a TV. I'm always looking at you.`,
-    `{P}. Hey. I heard. I'm not mad. I'm a little mad. People have to live down here, man.`,
-  ],
-  mercy: [
-    `{P} helped somebody out today for nothing. Nothing! Down here! Somebody write that on a wall.`,
-    `Shout out to {P}, who gave something away today. I don't have anything to give away. I have this show. So, here. This is for you.`,
-  ],
-  arc: [
-    `{A} has been going through something. {P} was there for it. That's, I don't know. That's most of it, right? Being there.`,
-    `I talked to {A} today, sort of. They mentioned {P}. Good mention. I'm not gonna repeat it. It was good.`,
-  ],
-  riot: [
-    `The mall got loud today. Barrels, shields, all of it. If you're hurt, Marrow's open. If you're not hurt, go help somebody who is.`,
-  ],
-  care: [
-    `Okay, so. GateBox Care units. People letting the little jar decide stuff. Which, hey, it's easier. I just think the hard part is kind of the point. I don't know.`,
-    `Quick thing. If your care unit has been picking for you a lot, maybe tomorrow, pick one thing yourself. A small thing. Socks. Whatever. Practice.`,
-    `I used to be against GateBoxes. Like, enemies. Now I'm against them in a softer way. Like, they mean well. That's the scary part, right?`,
-  ],
-  quiet: [
-    `Nothing happened today. Which, down here, that's the news. Enjoy it.`,
-    `Quiet day. Kiki made a run, Tama made noodles, the drip in Stack C hit the same spot. I counted. Two thousand and six.`,
-  ],
-  callin: [
-    `We've got a caller. Hi, you're on the air. ...It's {A}. {A} needs a hand. Somebody help {A} out, okay?`,
-    `Call-in. {A} says, and I'm quoting, "tell them I'll pay." So there's work, if you're up. Ask {A}.`,
-  ],
-};
+// Face's show copy lives in gbshow.js.
 
 // ---- Titles you earn from deeds (Ledger-style) ----
 const TITLES = [
@@ -1001,7 +928,7 @@ const TITLES = [
   { id: 'somebody', name: 'SOMEBODY',         need: d => (d.arcs || 0) >= 3,   k: 'arcs', n: 3, hint: 'See stories through.', edge: 'Talking goes further with everybody.' },
   { id: 'author',   name: 'YOUR OWN AUTHOR',  need: d => (d.push || 0) >= 8,   k: 'push', n: 8, hint: 'Push back on Mercy.', edge: 'Authorship slowly comes back on its own.' },
   { id: 'cared',    name: 'WELL CARED FOR',   need: d => (d.care || 0) >= 15,  k: 'care', n: 15, hint: 'Let Mercy decide things.', edge: 'Stress drains a little every day. You don\'t mind. That\'s the edge.' },
-  { id: 'listener', name: 'REGULAR LISTENER', need: d => (d.shows || 0) >= 20, k: 'shows', n: 20, hint: 'Listen to Face at 1AM.', edge: 'Call-ins pay a little better.' },
+  { id: 'listener', name: 'REGULAR LISTENER', need: d => (d.shows || 0) >= 8, k: 'shows', n: 8, hint: 'Listen to Face at 1AM.', edge: 'Call-ins pay a little better.' },
 ];
 
 // ---- Mercy's greeting by Authorship ----
@@ -1013,5 +940,5 @@ const MERCY_LINES = {
 };
 
 if (typeof module !== 'undefined') {
-  module.exports = { ARCS, WITNESS, PAIR_SCENES, FACE_SHOW, TITLES, MERCY_LINES };
+  module.exports = { ARCS, WITNESS, PAIR_SCENES, TITLES, MERCY_LINES };
 }

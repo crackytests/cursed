@@ -230,15 +230,20 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
   // FACE AT 1AM
   await page.evaluate(() => {
-    G.today = [{ k: 'arrest', a: 'gant', b: 'vex', loc: 'mall' }, { k: 'romance', a: 'kiki', b: 'niko' }, { k: 'snitch' }];
+    G.today = [{ k: 'arrest', a: 'gant', b: 'vex', loc: 'mall' }, { k: 'romance', a: 'kiki', b: 'niko' }, { k: 'snitch' }].map(s => Object.assign(s, { day: G.day }));
+    G.bits = SHOW_BITS.map(b => b.id).filter(b => b !== 'toll'); // the escalator argument
     G.flags.face_callins = 1;
     GBD.buildShow(G);
   });
   await page.waitForTimeout(150);
   assert(await page.evaluate(() => !!G.pendingShow), 'the show is on');
   await shot('20_face_at_1am.png');
-  await page.keyboard.press('Enter'); await page.waitForTimeout(100);
-  assert(await page.evaluate(() => !G.pendingShow), 'Enter ends the show');
+  for (let i = 0; i < 12 && await page.evaluate(() => !!G.pendingShow); i++) {
+    const k = await page.evaluate(() => { const scr = showScreens(G.pendingShow); return scr[Math.min(UI.showPg, scr.length - 1)].kind; });
+    await shot(`20_show_${i}_${k}.png`);
+    await page.keyboard.press(k === 'ask' ? '2' : 'Enter'); await page.waitForTimeout(100);
+  }
+  assert(await page.evaluate(() => !G.pendingShow && G.lastShow.ans === 1), 'you answered him, and Enter ends the show');
 
   // Contract approach picker
   await page.evaluate(() => {
@@ -343,10 +348,25 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await page.evaluate(() => { closeCombat(G); });
 
   // Ending Epilogue visual verification
-  await page.evaluate(() => UI.triggerEnding('revolution'));
+  await page.evaluate(() => { G.player.endLine = PLANS.revolution.win; G.player.endCg = PLANS.revolution.cg; sealEnding(G, 'revolution'); UI.setMode('ending'); });
   await page.waitForTimeout(180);
   assert.strictEqual(await page.evaluate(() => UI.mode), 'ending');
   await shot('13_ending.png');
+
+  // Phase 6: last jobs, spending, Rerun, gigs
+  await page.evaluate(() => { UI.endPage = 1; }); await page.waitForTimeout(120); await shot('56_ending_epilogue.png');
+  await page.evaluate(() => { G.player.ended = false; G.pendingEvent = null; G.pendingShow = null; UI.after = null; G.player.credits = 9000; G.player.loc = 'baja'; G.player.rr.habit = 62; UI.setMode('district'); });
+  await page.waitForTimeout(120); await shot('57_district.png');
+  await page.evaluate(() => { UI.planSel = 'syndicate'; UI.setMode('plan'); }); await page.waitForTimeout(120); await shot('58_plan_needs.png');
+  await page.evaluate(() => { G.plan = { id: 'syndicate', step: 1, pts: 2, next: G.day, tally: 0, stage: 0 }; }); await page.waitForTimeout(120); await shot('59_plan_running.png');
+  await page.evaluate(() => UI.setMode('hub')); await page.waitForTimeout(120); await shot('60_hub_step.png');
+  await page.evaluate(() => UI.doPlanStep()); await evShot('61_plan_scene.png');
+  await page.evaluate(() => { G.pendingEvent = null; G.plan.step = 3; G.plan.next = G.day; UI.doPlanStep(); }); await evShot('62_finale.png');
+  await page.evaluate(() => { G.pendingEvent = null; G.plan = null; UI.setMode('market'); UI.mktTab = 'shop'; }); await page.waitForTimeout(120); await shot('63_shop6.png');
+  for (const t of ['works', 'home', 'night']) { await page.evaluate(t => { UI.mktTab = 'spend'; UI.spendTab = t; }, t); await page.waitForTimeout(120); await shot('64_spend_' + t + '.png'); }
+  await page.evaluate(() => { addItem(G, 'rerun', 2); G.npcs.kiki.hooked = 1; G.npcs.kiki.jailedDays = 0; G.npcs.kiki.loc = 'baja'; UI.npcId = 'kiki'; UI.setMode('npc'); }); await page.waitForTimeout(120); await shot('65_hooked.png');
+  await page.evaluate(() => { UI.setMode('work'); }); await page.waitForTimeout(120); await shot('66_work.png');
+  await page.evaluate(() => { UI.setMode('help'); UI.helpPage = 4; }); await page.waitForTimeout(120); await shot('67_help.png');
 
   // Phase 5: everybody lives here
   await page.evaluate(() => { const m = loadMeta(); m.lives = ['kiki', 'face', 'mercy', 'della', 'tama']; store(META_KEY, m); UI.openCreate(); });
@@ -389,10 +409,15 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await page.evaluate(() => { G.player.lifeProg = 100; G.player.lifeOffered = null; G.pendingEvent = null; rollEmergentEvent(G); });
   assert(await page.evaluate(() => G.pendingEvent && G.pendingEvent.id === 'life_done'), 'Della\'s memo comes true');
   await evShot('52_life_done.png');
-  await page.evaluate(() => UI.chooseEvent(0));
+  await page.evaluate(() => { UI.chooseEvent(0); UI.closeAfter(); });
+  await evShot('52b_life_day.png');
+  for (let i = 0; i < 3; i++) await page.evaluate(() => { G.lifeDay.tally = 6; UI.chooseEvent(1); UI.closeAfter(); });
   await page.waitForTimeout(150);
   assert.strictEqual(await page.evaluate(() => UI.mode), 'ending');
   await shot('53_life_ending.png');
+  await page.evaluate(() => { UI.endPage = 2; });
+  await page.waitForTimeout(150);
+  await shot('55_fates.png');
   await page.evaluate(() => UI.setMode('chronicle'));
   await page.waitForTimeout(150);
   await shot('54_chronicle_lives.png');

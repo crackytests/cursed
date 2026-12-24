@@ -157,7 +157,7 @@ function drawPortrait(id, x, y, o = {}) {
 
 // ---- Painted 768x512 16-color Background + Ambient Undercity Pixel FX ----
 function drawBG(bgKey, t = 0) {
-  const pic = PIC[bgKey] || PIC['bg_' + bgKey];
+  const pic = PIC[bgKey] || PIC['bg_' + bgKey] || PIC[CG_FALLBACK[bgKey]];
   if (pic) {
     blit(pic, 0, 0);
   } else {

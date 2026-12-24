@@ -62,6 +62,7 @@ const UI = {
   },
 
   setMode(m) {
+    if (m === 'ending' && this.mode !== 'ending') this.endPage = 0;
     this.mode = m;
     this.giftPick = false;
     if (m === 'title') music('title');
@@ -254,11 +255,7 @@ const UI = {
     if (!sr || sr.done || this.W.pendingEvent || this.W.pendingCombat) return;
     const step = runScheduleDay(this.W, sr.idx);
     const r = step.res;
-    if (this.W.pendingShow) {
-      const sh = this.W.pendingShow;
-      sr.logs.unshift(`   FACE AT 1AM: ${sh.lines[1] || sh.lines[0]}`);
-      this.W.pendingShow = null;
-    }
+    if (this.W.pendingShow && this.W.pendingShow !== sr.show) { sr.show = this.W.pendingShow; sr.logs.unshift('   FACE AT 1AM is on. You\'ll catch it when the week\'s done.'); }
     const stText = Object.entries(r.statDeltas || {}).map(([k, v]) => `+${v}${k.slice(0, 3).toUpperCase()}`).join(' ');
     const line = `DAY ${sr.idx + 1} (${shortDate(this.W)}): ${r.name}${step.fallback ? ' [AUTO-REST]' : ''} (${r.payDelta >= 0 ? '+' : ''}${r.payDelta}Cr ${stText})`;
     sr.logs.unshift(line);
@@ -295,6 +292,7 @@ const UI = {
     const res = resolveContract(this.W, cid, method);
     this.apPick = null;
     this.setToast(res.msg, res.ok ? C.hi : C.red);
+    if (res.scene) { this.evPage = 0; gbsfx('ok'); return; } // a gig opens into a scene
     if (this.mode === 'npc') this.npcMsg = res.msg;
     if (c && method !== 'scout' && (res.ok || GBD.diff(this.W, s0).length)) {
       this.after = { title: res.ok ? `DONE: ${c.title}` : `IT WENT WRONG: ${c.title}`, cg: LOC_MAP[this.W.player.loc].bg, say: [], msg: res.msg, lines: GBD.diff(this.W, s0) };
@@ -318,7 +316,9 @@ const UI = {
   },
 
   doUseItem(iid) {
+    const s0 = GBD.snap(this.W);
     const res = useOrEquipItem(this.W, iid);
+    if (iid === 'rerun' && res.ok) this.after = { title: 'RERUN', cg: 'cg_rerun', say: [], msg: res.msg, lines: GBD.diff(this.W, s0) };
     this.setToast(res.msg, res.ok ? C.cyn : C.red);
     gbsfx(res.ok ? 'ok' : 'deny');
     this.saveAuto();
@@ -328,6 +328,47 @@ const UI = {
     const res = upgradeHousing(this.W, hid);
     this.setToast(res.msg, res.ok ? C.hi : C.red);
     gbsfx(res.ok ? 'ok' : 'deny');
+    this.saveAuto();
+  },
+
+  // SPEND IT: works, comforts, nights out
+  buyThing(fn, id) {
+    const s0 = GBD.snap(this.W), res = GBM[fn](this.W, id);
+    this.setToast(res.msg, res.ok ? C.grn : C.red);
+    gbsfx(res.ok ? 'coin' : 'deny');
+    if (!res.ok) return;
+    if (res.scene) this.evPage = 0;
+    else if (res.title) this.after = { title: res.title, cg: res.cg, say: res.say, msg: res.msg, lines: GBD.diff(this.W, s0) };
+    this.saveAuto();
+  },
+
+  doRerun(id, fn) {
+    const res = GBM[fn](this.W, id);
+    this.npcMsg = res.msg;
+    this.setToast(res.msg, res.ok ? C.grn : C.red);
+    gbsfx(res.ok ? (fn === 'helpClean' ? 'heart' : 'coin') : 'deny');
+    this.saveAuto();
+  },
+
+  beginPlan(id) {
+    const r = GBM.begin(this.W, id);
+    this.setToast(r.msg, r.ok ? C.hi : C.red);
+    gbsfx(r.ok ? 'alarm' : 'deny');
+    this.evPage = 0;
+    this.saveAuto();
+  },
+
+  doPlanStep() {
+    const r = GBM.startStep(this.W);
+    if (!r.ok) { this.setToast(r.msg, C.red); gbsfx('deny'); return; }
+    this.evPage = 0;
+    gbsfx('alarm');
+  },
+
+  dropPlan() {
+    if (this.dropAsk !== this.planSel) { this.dropAsk = this.planSel; return; }
+    this.dropAsk = null;
+    this.setToast(GBM.drop(this.W).msg, C.dim);
     this.saveAuto();
   },
 
@@ -346,7 +387,8 @@ const UI = {
     this.setToast(res.msg, res.ok ? C.hi : C.red);
     if (!res.ok) { gbsfx('deny'); return; }
     if (res.arcDone) recordLifeMeta(res.arcDone);
-    if (this.W.player.ended) {
+    // The last choice of a finale still gets its answer; closeAfter then opens the ending.
+    if (this.W.player.ended && !['finale', 'nye', 'lifeday'].includes(ev.kind)) {
       recordEndingMeta(this.W.player.endingId, this.W);
       this.saveAuto();
       this.setMode('ending');
@@ -392,9 +434,18 @@ const UI = {
     this.saveAuto();
   },
 
+  answerShow(i) {
+    const r = GBD.answerShow(this.W, i);
+    if (!r.ok) { gbsfx('deny'); return; }
+    this.showPg = (this.showPg || 0) + 1; // his answer is the next screen
+    gbsfx('ok');
+    this.saveAuto();
+  },
+
   replayShow() {
     if (!this.W.lastShow) return;
     this.showReplay = this.W.lastShow;
+    this.showPg = 0;
     gbsfx('ok');
   },
 
@@ -457,17 +508,12 @@ const UI = {
     const B = this.W.pendingCombat;
     if (B) this.setToast(B.summary, B.outcome === 'lose' ? C.red : C.hi);
     closeCombat(this.W);
+    this.evPage = 0;
+    if (this.W.player.ended) recordEndingMeta(this.W.player.endingId, this.W); // the last fight can finish the last job
     this.saveAuto();
-    this.setMode('hub');
+    this.setMode(this.W.player.ended ? 'ending' : 'hub');
   },
 
-  triggerEnding(endingId) {
-    sealEnding(this.W, endingId);
-    recordEndingMeta(endingId, this.W);
-    this.saveAuto();
-    gbsfx('heart');
-    this.setMode('ending');
-  },
 
   continueEndless() {
     if (!this.W) return;
@@ -515,6 +561,11 @@ function handleKeys() {
     return;
   }
 
+  if (UI.mode === 'ending') {
+    if (KP.Enter || KP.Space) { UI.endPage = (UI.endPage || 0) + 1; gbsfx('tick'); }
+    return;
+  }
+
   if (UI.after) {
     if (KP.Enter || KP.Space || KP.Escape) UI.closeAfter();
     return;
@@ -546,7 +597,10 @@ function handleKeys() {
   }
 
   if (UI.W && (UI.showReplay || (UI.W.pendingShow && !UI.schedRun))) {
-    if (KP.Enter || KP.Space || KP.Escape) UI.closeShow();
+    const S = UI.showReplay || UI.W.pendingShow, scr = showScreens(S), pg = Math.min(UI.showPg || 0, scr.length - 1);
+    if (scr[pg].kind === 'ask' && !UI.showReplay && S.ans === undefined) for (let i = 0; i < 3; i++) if (KP['Digit' + (i + 1)]) { UI.answerShow(i); return; }
+    if (KP.Escape || ((KP.Enter || KP.Space) && pg >= scr.length - 1)) UI.closeShow();
+    else if (KP.Enter || KP.Space) { UI.showPg = pg + 1; gbsfx('tick'); }
     return;
   }
 
@@ -564,7 +618,7 @@ function handleKeys() {
     else if (UI.W && UI.mode !== 'hub' && UI.mode !== 'title' && UI.mode !== 'ending') {
       if (UI.mode === 'schedule' && UI.schedRun && !UI.schedRun.done) return;
       UI.schedRun = null;
-      UI.setMode('hub');
+      UI.setMode(UI.mode === 'plan' ? 'district' : 'hub');
     } else if (!UI.W && (UI.mode === 'help' || UI.mode === 'chronicle')) {
       UI.setMode('title');
     }
@@ -638,6 +692,7 @@ const mainScene = {
       case 'save':      return drawSave(UI);
       case 'you':       return drawYou(UI);
       case 'year':      return drawYear(UI);
+      case 'plan':      return drawPlan(UI);
       default:          return drawHub(UI);
     }
   },

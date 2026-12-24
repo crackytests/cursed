@@ -257,29 +257,6 @@ Object.assign(PAIR_SCENES, {
     lines: [['kiki', `Gorditas, tapes, one VHS of a guy talking about another guy.`], ['tico', `Heat, heat, heat, and a pepper you didn't see.`]] },
 });
 
-// ---------------- Face, about the wider world ----------------
-Object.assign(FACE_SHOW, {
-  omen: [
-    `New year, new weather. They're calling it {T}. I don't know who "they" is. It's on a memo. It's always on a memo.`,
-    `Okay so, this year is {T}. I'm told. I don't know what that means for you. It means I'll talk about it a lot. Sorry in advance.`,
-  ],
-  front: [
-    `So there was a whole thing today. {T}. {A}'s side won. {B}'s side went home. Everybody's still neighbors tomorrow, which is the weird part, right?`,
-    `{T}. That happened. {A} and their people held the floor. If you were on the other side, hey, you showed up. That counts.`,
-  ],
-  rival: [
-    `There's a new hustler working the board. {T}. Took a job somebody else wanted. That's just business, I guess. I don't love business.`,
-    `{T} again. I'm not gonna say anything mean on the air. I'm gonna think it, though. Loudly. Into the microphone.`,
-  ],
-  road: [
-    `Somebody named {P} went up the interstate today. Or came back. One of those. Say hi to Gordita Boulevard for me. I've never been. I want to go so bad, man.`,
-    `{P} took the road. Kiki drives like she's late for something that already happened. Anyway, safe travels.`,
-  ],
-  kfc: [
-    `Okay. Big correction. I said the chicken city microwaves everything. {P} went. The chicken's real. It's the rich guys who get the microwave. I was wrong. I was, like, upside-down wrong. Good.`,
-  ],
-});
-
 // ---------------- PHASE 3: OMENS (two per year) ----------------
 const OMENS = [
   { id: 'famine', name: 'RATION FAMINE', desc: 'A press at the Foundry is short a part. Food costs more. Smuggling pays more.',

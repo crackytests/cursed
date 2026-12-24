@@ -154,6 +154,7 @@ function effStats(W) {
   }
   const h = _HOUSING_MAP[p.home];
   if (h && h.charmBonus) s.charm += h.charmBonus;
+  GBM.statAdj(W, s);
   return s;
 }
 
@@ -397,13 +398,14 @@ function npcGreeting(W, npc) {
   const opts = [def.lines[tier], ...(T[tier] || [])];
   if (tier === 'lover' || tier === 'rival') return turn(opts);
   const st = def.talk && def.talk[npc.mood.toLowerCase()];
-  if (st) opts.push(st, st);
-  if (W.slot === 3 && T.night) opts.push(T.night, T.night);
+  const now = []; // what's going on right now comes up twice as often, but never twice running
+  if (st) now.push(st);
+  if (W.slot === 3 && T.night) now.push(T.night);
   for (const [id, t] of Object.entries(T.about || {})) {
     const o = W.npcs[id];
-    if (o && o.loc === npc.loc && !o.jailedDays) opts.push(t, t);
+    if (o && o.loc === npc.loc && !o.jailedDays) now.push(t);
   }
-  return turn(opts);
+  return turn([opts[0], ...now, ...opts.slice(1), ...now]);
 }
 
 function itemPrice(W, itemId, locId, selling = false) {
@@ -412,6 +414,7 @@ function itemPrice(W, itemId, locId, selling = false) {
   if ((it.kind === 'food' || it.id === 'gordita_pack') && W.district.rationSupply < 45) mod *= 1.25;
   if (it.illegal && W.district.lockdownDays > 0) mod *= 1.3;
   mod *= GBW.priceMul(W, it, locId, selling);
+  if (itemId === 'mall_ramen' && !selling && GBM.works(W, 'burner')) mod *= 0.5;
   const charmDisc = 1 - Math.min(0.18, effStats(W).charm * 0.002);
   const buyP = Math.max(5, Math.round(it.price * mod * charmDisc));
   return selling ? Math.max(3, Math.round(buyP * 0.58)) : buyP;
@@ -506,7 +509,9 @@ function refreshBoard(W) {
     });
   }
 
-  W.board = pool.slice(0, 6);
+  // Two of the six are gigs: jobs that turn into something once you get there.
+  while (pool.length > 4) pool.splice(simInt(W, pool.length), 1);
+  W.board = pool.concat(GBM.gigs(W, 2));
 }
 
 function acceptContract(W, cid) {
@@ -536,6 +541,7 @@ function resolveContract(W, cid, method = 'standard') {
   if (c.kind === 'favor' && !hasItem(W, c.itemId)) {
     return { ok: false, msg: `You need ${_ITEM_MAP[c.itemId].name} in your pack.` };
   }
+  if (c.kind === 'gig' && method === 'standard') return GBM.startGig(W, c);
   if (method !== 'standard' && method !== 'muscle') {
     const r = GBD.runApproach(W, c, method);
     if (r) return r;
@@ -616,7 +622,7 @@ function resolveContract(W, cid, method = 'standard') {
   p.credits += c.pay;
   GBD.story(W, 'job', c.giverId);
   p.completedContracts++;
-  p.rep[c.faction] = simClamp((p.rep[c.faction] || 0) + c.repGain, -100, 100);
+  p.rep[c.faction] = simClamp((p.rep[c.faction] || 0) + GBM.jobRep(c.repGain, p.rep[c.faction] || 0), -100, 100);
   p.heat = simClamp(p.heat + (c.heatGain || 0), 0, 100);
   p.stress = simClamp(p.stress + 6, 0, 100);
   shiftPlayerRel(W, c.giverId, 12, 10);
@@ -633,7 +639,7 @@ function canDoActivity(W, actId) {
   const p = W.player, s = effStats(W);
   if (p.jailedDays > 0) return { ok: false, reason: 'In Spire holding' };
   if ((a.city || 1) !== GBW.cityOf(p.loc)) return { ok: false, reason: 'Other city' };
-  if (a.pay < 0 && p.credits < -a.pay) return { ok: false, reason: `Need ${-a.pay} Cr` };
+  if (a.pay < 0 && p.credits < -a.pay && !(a.cat === 'study' && GBM.works(W, 'school'))) return { ok: false, reason: `Need ${-a.pay} Cr` };
   if (a.cat === 'job' && a.loc) {
     const st = GBD.shopState(W, a.loc);
     if (st) return { ok: false, reason: st === 'WANTED' ? 'WANTED: they won\'t hire you' : 'BARRED: they won\'t hire you' };
@@ -671,10 +677,11 @@ function executeActivity(W, actId, opts = {}) {
     if (cn && cn.jailedDays === 0 && cn.injuredDays === 0) crewBonus += (cn.loyal || 0) >= 8 ? 12 : 6;
   }
 
-  const payDelta = a.pay + (a.pay > 0 ? bonusPay + crewBonus + GBW.payAdd(W, a) : 0);
+  const school = a.cat === 'study' && GBM.works(W, 'school');
+  const payDelta = school ? 0 : a.pay + (a.pay > 0 ? bonusPay + crewBonus + GBW.payAdd(W, a) + GBM.payAdd(W, a) : 0);
   p.credits = Math.max(0, p.credits + payDelta);
-  const stressDelta = a.stress + (p.stress > 75 && a.stress > 0 ? 4 : 0) + GBW.stressAdd(W, a);
-  if (a.menu) p.menu = simClamp(p.menu + a.menu, 0, 100);
+  const stressDelta = a.stress + (p.stress > 75 && a.stress > 0 ? 4 : 0) + GBW.stressAdd(W, a) - (a.cat === 'rest' && GBM.comfort(W, 'vcr') ? 6 : 0);
+  if (a.menu && !(actId === 'job_kitchen' && GBM.works(W, 'permit'))) p.menu = simClamp(p.menu + a.menu, 0, 100);
   p.stress = simClamp(p.stress + stressDelta, 0, 100);
   p.hp = simClamp(p.hp + (a.hp || 0), 5, p.maxHp);
   p.heat = simClamp(p.heat + (a.heat || 0), 0, 100);
@@ -683,12 +690,12 @@ function executeActivity(W, actId, opts = {}) {
   const statDeltas = {};
   for (const [k, v] of Object.entries(a.stats || {})) {
     const mult = p.stress >= 85 ? 0.5 : 1;
-    const d = Math.max(1, Math.round(v * mult));
+    const d = GBM.statGain(W, Math.max(1, Math.round(v * mult)) + (school ? 1 : 0), p.stats[k] || 0);
     p.stats[k] = simClamp((p.stats[k] || 0) + d, 0, 100);
     statDeltas[k] = d;
   }
   for (const [f, v] of Object.entries(a.rep || {})) {
-    p.rep[f] = simClamp((p.rep[f] || 0) + v, -100, 100);
+    p.rep[f] = simClamp((p.rep[f] || 0) + GBM.repGain(v, p.rep[f] || 0), -100, 100);
     if (v > 0) shiftFactionInfluence(W, f, 0.5);
   }
 
@@ -698,6 +705,7 @@ function executeActivity(W, actId, opts = {}) {
   if (actId === 'job_pamphlet') W.district.unrest = simClamp(W.district.unrest + 3, 0, 100);
   if (actId === 'job_audit') W.district.unrest = simClamp(W.district.unrest - 2, 0, 100);
   if (actId === 'job_pod') W.district.podQuota = simClamp(W.district.podQuota + 2, 0, 100);
+  if (actId === 'job_skim') { W.rerun = simClamp(W.rerun + 3, 0, 100); if (simRng(W) < 0.5) addItem(W, 'rerun', 1); }
   if (actId === 'study_occult') W.district.riftLevel = simClamp(W.district.riftLevel + 2, 0, 100);
 
   // Coworkers present at the location notice you working!
@@ -811,6 +819,7 @@ function socialAction(W, npcId, verb, extra = null) {
   }
 
   if (verb === 'gift') {
+    if (extra === 'rerun') return { ok: false, msg: 'That\'s not a present.' };
     const iid = extra;
     const it = _ITEM_MAP[iid];
     if (!it || !hasItem(W, iid)) return { ok: false, msg: 'You do not have that item.' };
@@ -972,6 +981,7 @@ function sellItem(W, itemId) {
 function useOrEquipItem(W, itemId) {
   const it = _ITEM_MAP[itemId]; if (!it || !hasItem(W, itemId)) return { ok: false, msg: 'Item not found.' };
   const p = W.player;
+  if (itemId === 'rerun') { removeItem(W, itemId, 1); return GBM.useRerun(W); }
   if (it.kind === 'weapon' || it.kind === 'armor' || it.kind === 'augment') {
     const prev = p.equip[it.kind];
     removeItem(W, itemId, 1);
@@ -981,7 +991,7 @@ function useOrEquipItem(W, itemId) {
   }
   removeItem(W, itemId, 1);
   if (it.hp) p.hp = simClamp(p.hp + it.hp, 1, p.maxHp);
-  if (it.stress) p.stress = simClamp(p.stress + it.stress, 0, 100);
+  if (it.stress) p.stress = simClamp(p.stress + it.stress * (itemId === 'leno_vhs' && GBM.comfort(W, 'vcr') ? 2 : 1), 0, 100);
   if (it.heatClear) p.heat = simClamp(p.heat - it.heatClear, 0, 100);
   return { ok: true, msg: `Used ${it.name}.${it.heatClear ? ' -' + it.heatClear + ' Heat!' : ''}` };
 }
@@ -1366,11 +1376,12 @@ function endOfDaySettlement(W) {
   }
   GBD.endOfDay(W);
   GBW.endOfDay(W);
+  GBM.endOfDay(W);
 }
 
 // ---- Story director: picks what happens next from the live sim ----
 function rollEmergentEvent(W) {
-  if (W.pendingEvent || W.pendingCombat || W.player.jailedDays > 0 || W.player.ended) return null;
+  if (W.pendingEvent || W.pendingCombat || W.player.jailedDays > 0 || W.player.ended || W.lifeDay || W.nye) return null;
   const p = W.player;
   const here = citizensAt(W, p.loc).filter(n => !GBD.isFixed(n));
 
@@ -1394,10 +1405,10 @@ function rollEmergentEvent(W) {
     const best = evaluateBestEnding(W);
     W.pendingEvent = {
       id: 'ev_year_end', title: 'NEW YEAR, 2040', cg: best.cg, speaker: p.lifeId === 'face' ? null : 'face',
-      body: `A whole year. ${['face', 'ghost'].includes(p.lifeId) ? 'Every screen in the Vault says 2040 in big chalk-white letters.' : 'Face is on every screen in the Vault with a cardboard sign that says 2040, which he can\'t hold, so Ghost is holding it.'} The way your year adds up: ${best.title}. Close the book here, or keep living?`,
+      body: `A whole year. ${['face', 'ghost'].includes(p.lifeId) ? 'Every screen in the Vault says 2040 in big chalk-white letters.' : 'Face is on every screen in the Vault with a cardboard sign that says 2040, which he can\'t hold, so Ghost is holding it.'} ${best.id === 'survivor' ? 'Everybody\'s going out. This could be where your story stops, or it could just be a Wednesday.' : `The way your year adds up: ${best.title}.`}${W.plan ? ` You've still got ${PLANS[W.plan.id].name} on your mind.` : ''}`,
       choices: [
-        { label: `Close the book: ${best.title}`, effect: 'trigger_ending', endingId: best.id },
-        { label: 'Keep living.', effect: 'go_endless' },
+        best.id === 'survivor' ? { label: 'Go out. See the year off. (ENDING)', effect: 'nye' } : { label: `Close the book: ${best.title}`, effect: 'trigger_ending', endingId: best.id },
+        { label: 'Stay in. There\'s more to do.', effect: 'go_endless' },
       ],
     };
     return W.pendingEvent;
@@ -1411,7 +1422,8 @@ function rollEmergentEvent(W) {
 
   // 4. Ration riot
   const me = p.lifeId;
-  if (!c2 && me !== 'gant' && W.district.unrest >= 68 && simRng(W) < 0.42) {
+  if (!c2 && me !== 'gant' && W.district.unrest >= 68 && GBM.later(W, 'riot', 16) && simRng(W) < 0.42) {
+    if (GBM.trouble(W, 'riot')) return W.pendingEvent;
     const rebel = (W.npcs.sera && W.npcs.sera.jailedDays === 0) ? W.npcs.sera : (W.npcs.kuroda || W.npcs.sera);
     W.pendingEvent = {
       id: 'ev_riot', title: 'THE MALL GOT LOUD', cg: 'cg_riot', speaker: rebel.id, speaker2: 'gant',
@@ -1428,8 +1440,9 @@ function rollEmergentEvent(W) {
 
   // 5. Compliance sweep (WANTED makes it likelier and pricier)
   const wanted = p.heat >= 70;
-  if (!c2 && (p.heat >= 48 || (hasContraband(W) && W.district.lockdownDays > 0)) && p.loc !== GBD.homeLoc(W) && simRng(W) < (wanted ? 0.55 : 0.36) + GBW.sweepAdd(W)) {
+  if (!c2 && GBM.later(W, 'sweep', p.heat >= 70 ? 5 : 9) && (p.heat >= 48 || (hasContraband(W) && W.district.lockdownDays > 0)) && p.loc !== GBD.homeLoc(W) && simRng(W) < (wanted ? 0.55 : 0.36) + GBW.sweepAdd(W) - (GBM.works(W, 'gate') ? 0.1 : 0)) {
     const cop = (W.npcs.gant && W.npcs.gant.jailedDays === 0) ? W.npcs.gant : (W.npcs.hector || W.npcs.gant);
+    if (GBM.trouble(W, 'sweep', cop.id)) return W.pendingEvent;
     W.pendingEvent = {
       id: 'ev_sweep', title: wanted ? 'WANTED: COMPLIANCE SWEEP' : 'COMPLIANCE SWEEP', cg: 'bg_spire', speaker: cop.id,
       body: `A light pins you against a wet girder. ${cop.short} steps through the steam with a scanner. It beeps the bad beep. "Pockets. Or we can do this upstairs."`,
@@ -1479,7 +1492,7 @@ function rollEmergentEvent(W) {
 
   // 9. The other hustler, then the deck
   if (GBW.rollRival(W)) return W.pendingEvent;
-  if (simRng(W) < 0.15 && GBW.rollCard(W)) return W.pendingEvent;
+  if (simRng(W) < 0.22 && GBW.rollCard(W)) return W.pendingEvent;
 
   // 10. The odd night
   if (simRng(W) < 0.16) {
@@ -1560,6 +1573,10 @@ function resolveEventChoice(W, choiceIdx, viaMercy = false) {
     case 'trigger_ending':
       sealEnding(W, ch.endingId);
       msg = `The book closes: ${_ENDING_MAP[ch.endingId].title}`;
+      break;
+    case 'nye':
+      GBM.startNye(W);
+      msg = 'You find your good coat. You have a good coat now.';
       break;
     case 'go_endless':
       p.endless = true;
@@ -1767,7 +1784,7 @@ function advanceSlot(W, opts = {}) {
     endOfDaySettlement(W);
   }
   tickNPCs(W);
-  if (W.slot === 3 && !W.player.ended) GBD.buildShow(W);
+  if (W.slot === 3 && !W.player.ended && GBD.showDue(W)) GBD.buildShow(W);
   if (!opts.skipEvent) rollEmergentEvent(W);
   return { day: W.day, slot: W.slot, event: W.pendingEvent };
 }
@@ -1784,27 +1801,10 @@ function travelTo(W, locId) {
 }
 
 // ---- Multi-Axis Life & District Endings (Princess Maker 2 + Lunatic Dawn II!) ----
-function eligibleEndings(W) {
-  const p = W.player;
-  const s = effStats(W);
-  const out = [];
-  if (p.rep.crime >= 60 && p.credits >= 800 && s.sin >= 45) out.push('syndicate');
-  if (p.rep.corp >= 65 && p.compliance >= 75 && p.credits >= 900) out.push('executive');
-  const rebelAllies = Object.values(W.npcs).filter(n => n.faction === 'rebel' && n.pRel.aff >= 45).length;
-  if (p.rep.rebel >= 65 && (W.district.unrest >= 55 || rebelAllies >= 2)) out.push('revolution');
-  if (p.rep.union >= 60 && p.home !== 'capsule' && GBW.cityOf(GBD.homeLoc(W)) === 1 && p.debt === 0 && p.heat < 30) out.push('guildmaster');
-  const pa = id => W.npcs[id] ? W.npcs[id].pRel.aff : (p.lifeId === id ? 100 : 0); // being them counts
-  if (p.rep.occult >= 60 && s.wit >= 55 && (pa('ghost') >= 55 || pa('face') >= 55)) out.push('conduit');
-  if (pa('kiki') >= 65 && p.credits >= 550 && s.nerve >= 45) out.push('border_runner');
-  const c2friends = Object.values(W.npcs).filter(n => GBW.cityOf(n.home) === 2 && n.pRel.aff >= 50).length;
-  if (p.home === 'unit' && c2friends >= 2) out.push('franchise');
-  if (W.day >= _YEAR_DAYS) out.push('survivor');
-  return out;
-}
+// What each one needs, and the job you pull to get it, live in gbmore2.js (GBM.reqs / GBM.begin).
+function eligibleEndings(W) { return GBM.eligible(W); }
 
 function evaluateBestEnding(W) {
-  const elig = eligibleEndings(W);
-  if (elig.length) return _ENDING_MAP[elig[0]];
   const p = W.player;
   if (p.debt >= 500 && p.stress >= 85) return _ENDING_MAP.pod_sedated;
   return _ENDING_MAP.survivor;

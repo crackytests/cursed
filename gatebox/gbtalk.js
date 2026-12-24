@@ -50,12 +50,12 @@ const TALK = {
   },
   face: {
     stranger: [
-      `You're new. Welcome. You can sit anywhere, just not on the yellow cable. That's tonight's show.`,
+      `You're new. Welcome. You can sit anywhere, just not on the yellow cable. That's the show.`,
       `People think it's lonely being a backup. It's kind of lonely. But people come by. Like you. So.`,
     ],
     warm: [
       `I read every letter people slide under the door. Most of them are just "hi." That's my favorite kind.`,
-      `I used to think the system was the enemy. Now I think it's just bad at listening. I'm bad at it too. I'm working on it.`,
+      `I'll sell anybody anything, and I'll buy anything I can afford. It's when they stop letting me say no. That's the bit I can't do.`,
       `Somebody asked me on air if I'm the real Face. I said I don't know, man. I'm the one who showed up.`,
     ],
     ally: [

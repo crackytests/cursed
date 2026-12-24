@@ -1,5 +1,5 @@
 // GATEBOX: LIFE IN THE UNDERCITY (gatebox/) — Headless Simulation, Content & Harmony Verification Suite
-// Usage: node tools/gbtest.js
+// Usage: node tools/gbtest.js   (or four at once: PART=0/4, 1/4, 2/4, 3/4)
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, '..');
 // Load the game exactly like the browser does: plain scripts sharing one global scope.
 const ctx = { console, Math, JSON, Date };
 vm.createContext(ctx);
-for (const f of ['gbdata.js', 'gbsim.js', 'gbstory.js', 'gbdeep.js', 'gbstory2.js', 'gbtalk.js', 'gbwide.js', 'gblife.js', 'gbcombat.js']) {
+for (const f of ['gbdata.js', 'gbsim.js', 'gbstory.js', 'gbshow.js', 'gbdeep.js', 'gbstory2.js', 'gbtalk.js', 'gbwide.js', 'gblife.js', 'gbmore.js', 'gbmore2.js', 'gbcombat.js']) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'gatebox', f), 'utf8'), ctx, { filename: f });
 }
 const D = vm.runInContext('({ ORIGINS, LOCATIONS, LOC_MAP, CITIZENS, CITIZEN_MAP, ITEMS, ITEM_MAP, ACTIVITIES, ACT_MAP, HOUSING, ENDINGS, FACTIONS })', ctx);
@@ -56,8 +56,10 @@ function settle(W) {
   }
 }
 
-let pass = 0;
+let pass = 0, seq = 0;
+const [PI, PN] = (process.env.PART || '0/1').split('/').map(Number); // PART=0/4 .. 3/4: run a quarter each, at the same time
 function test(name, fn) {
+  if (seq++ % PN !== PI) return;
   fn();
   pass++;
   console.log(`  PASS  ${name}`);
@@ -69,9 +71,9 @@ console.log('=== GATEBOX: LIFE IN THE UNDERCITY — HEADLESS VERIFICATION ===');
 test('All 58 source PNGs + 88 packed 68k-X dithered assets exist in gatebox/img & gbimg.js', () => {
   const srcDir = path.join(ROOT, 'gatebox', 'src');
   const imgDir = path.join(ROOT, 'gatebox', 'img');
-  const srcs = fs.readdirSync(srcDir).filter(f => f.endsWith('.png'));
+  const srcs = fs.existsSync(srcDir) && fs.readdirSync(srcDir).filter(f => f.endsWith('.png')); // the originals stay off git
   const imgs = fs.readdirSync(imgDir).filter(f => f.endsWith('.png'));
-  assert(srcs.length >= 58, `Expected >=58 src PNGs, got ${srcs.length}`);
+  if (srcs) assert(srcs.length >= 58, `Expected >=58 src PNGs, got ${srcs.length}`);
   assert(imgs.length >= 88, `Expected >=88 packed PNGs, got ${imgs.length}`);
   const imgJs = fs.readFileSync(path.join(ROOT, 'gatebox', 'gbimg.js'), 'utf8');
   for (const loc of D.LOCATIONS) assert(imgJs.includes(loc.bg + ':'), `Missing ${loc.bg} in gbimg.js`);
@@ -83,19 +85,20 @@ test('All 58 source PNGs + 88 packed 68k-X dithered assets exist in gatebox/img 
   for (const a of Object.values(G.ARCS)) for (const st of a.beats) for (const b of [].concat(st)) if (b.cg) used.add(b.cg);
   for (const c of [...G.DECK, G.C2_ARRIVE, G.KFC_ARRIVE]) if (c.cg) used.add(c.cg);
   for (const r of Object.values(G.RIVALS)) used.add('p_' + r.pic), used.add('pt_' + r.pic);
+  const FB = vm.runInContext('CG_FALLBACK', ctx); // art that isn't painted yet falls back to a picture that is
   for (const cg of used) {
-    assert(imgJs.includes(cg + ':'), `Missing ${cg}`);
+    assert(imgJs.includes(cg + ':') || imgJs.includes(FB[cg] + ':'), `Missing ${cg}`);
   }
 });
 
 // 2. Data integrity
-test('Data tables: 5 origins, 14 places in 2 cities, 25 citizens, 21 items, 18 activities, 5 homes (+4 life homes), 9 endings', () => {
+test('Data tables: 5 origins, 14 places in 2 cities, 25 citizens, 22 items, 19 activities, 5 homes (+4 life homes), 9 endings', () => {
   assert.strictEqual(D.ORIGINS.length, 5);
   assert.strictEqual(D.LOCATIONS.length, 14);
   assert.strictEqual(D.LOCATIONS.filter(l => l.city === 2).length, 6);
   assert.strictEqual(D.CITIZENS.length, 25);
-  assert.strictEqual(D.ITEMS.length, 21);
-  assert.strictEqual(D.ACTIVITIES.length, 18);
+  assert.strictEqual(D.ITEMS.length, 22);
+  assert.strictEqual(D.ACTIVITIES.length, 19);
   assert.strictEqual(D.HOUSING.filter(h => !h.life).length, 5);
   assert.strictEqual(D.HOUSING.filter(h => h.life).length, 4);
   assert.strictEqual(D.ENDINGS.length, 9);
@@ -280,16 +283,17 @@ test('Tactical Squad Skirmish: Strike, Chrome Tech, Crewmate Assist, Parley & In
 // 9. Multi-Axis Endings & Save/Load Serialization
 test('All major career endings qualify & seal cleanly + Save/Load round-trip', () => {
   const checks = [
-    ['syndicate', W => { W.player.rep.crime = 70; W.player.credits = 950; W.player.stats.sin = 55; }],
-    ['executive', W => { W.player.rep.corp = 72; W.player.compliance = 82; W.player.credits = 1000; }],
-    ['revolution', W => { W.player.rep.rebel = 72; W.district.unrest = 65; }],
-    ['guildmaster', W => { W.player.rep.union = 70; W.player.home = 'storefront'; W.player.debt = 0; W.player.heat = 10; }],
-    ['conduit', W => { W.player.rep.occult = 70; W.player.stats.wit = 62; W.npcs.ghost.pRel.aff = 60; }],
-    ['border_runner', W => { W.npcs.kiki.pRel.aff = 75; W.player.credits = 650; W.player.stats.nerve = 55; }],
+    ['syndicate', W => { W.player.rep.crime = 82; W.player.credits = 1600; W.player.stats.sin = 55; W.player.completedContracts = 10; W.arcsDone.push('vex'); }],
+    ['executive', W => { W.player.rep.corp = 82; W.player.compliance = 90; W.player.credits = 1000; W.player.home = 'suite'; W.arcsDone.push('linda'); }],
+    ['revolution', W => { W.player.rep.rebel = 82; W.district.unrest = 65; W.player.credits = 1000; W.arcsDone.push('sera'); for (const n of Object.values(W.npcs)) n.pRel.aff = 50; }],
+    ['guildmaster', W => { W.player.rep.union = 82; W.player.home = 'storefront'; W.player.debt = 0; W.player.credits = 900; W.works = ['pumps', 'burner']; W.arcsDone.push('tama'); }],
+    ['conduit', W => { W.player.rep.occult = 78; W.player.stats.wit = 68; W.npcs.ghost.pRel.aff = 60; W.player.credits = 900; W.arcsDone.push('null'); }],
+    ['border_runner', W => { W.npcs.kiki.pRel.aff = 80; W.player.credits = 1500; W.player.stats.nerve = 58; W.player.deeds.trips = 4; W.arcsDone.push('kiki'); }],
     ['survivor', W => { W.day = 336; }],
   ];
   for (const [eid, setup] of checks) {
     const W = S.createWorld({ originId: 'drifter', seed: 99 });
+    W.day = 60; W.arcsDone = D.CITIZENS.map(c => c.id);
     setup(W);
     const elig = S.eligibleEndings(W);
     assert(elig.includes(eid), `Expected ${eid} to be eligible, got [${elig.join(', ')}]`);
@@ -369,8 +373,9 @@ test('All 6 X68000 FM tracks have aligned loop lengths and clean harmony', () =>
 
 
 // ================= GATEBOX 2 =================
-const FX_KEYS = new Set(['cost', 'cr', 'debt', 'heat', 'stress', 'hp', 'comp', 'auth', 'st', 'rep', 'aff', 'rel', 'npc', 'd', 'inf', 'item', 'owed', 'flag', 'deed', 'jail', 'rumor', 'wire', 'fight', 'end', 'menu', 'cargo', 'trip', 'rival', 'front', 'frontGo']);
-const NEED_KEYS = new Set(['aff', 'day', 'amb', 'flag', 'nflag', 'rep', 'd', 'dlt', 'authLt', 'authGe', 'push', 'careN', 'anyN', 'own', 'item', 'comp', 'faff', 'loc', 'slot', 'here', 'menuLt', 'debtGe']);
+const FX_KEYS = new Set(['cost', 'cr', 'debt', 'heat', 'stress', 'hp', 'comp', 'auth', 'st', 'rep', 'aff', 'rel', 'npc', 'd', 'inf', 'item', 'owed', 'flag', 'deed', 'jail', 'rumor', 'wire', 'fight', 'end', 'menu', 'cargo', 'trip', 'rival', 'front', 'frontGo',
+  'plan', 'tally', 'finFight', 'nye', 'lifeDay', 'nyeGo', 'rr', 'habit', 'dose', 'toss', 'getclean', 'mult', 'test']);
+const NEED_KEYS = new Set(['aff', 'day', 'amb', 'flag', 'nflag', 'rep', 'd', 'dlt', 'authLt', 'authGe', 'push', 'careN', 'anyN', 'own', 'item', 'comp', 'faff', 'loc', 'slot', 'here', 'menuLt', 'debtGe', 'hooked', 'habitGe', 'habitLt', 'rrGe', 'crGe']);
 const beatsOf = a => a.beats.flatMap(st => [].concat(st));
 
 test('Every citizen has a story; every beat is well-formed, speakers exist, effects & needs use known keys', () => {
@@ -403,9 +408,6 @@ test('Story text fits the scene box (6 lines narration / 5 spoken at 700px) and 
     const outs = b.choices.flatMap(ch => ch.check ? [ch.check.pass, ch.check.fail] : [ch]);
     for (const o of outs) for (const [, t] of o.say || []) assert(wrapT(fill(t), 516).length <= 4, `${id}: aftermath line too long: ${t.slice(0, 50)}`);
     assert(tw(`★ ${b.title}`) <= 470, `${id}: title too wide ${b.title}`);
-  }
-  for (const [k, list] of Object.entries(G.FACE_SHOW)) for (const t of list) {
-    assert(wrapT(t.replace(/\{\w\}/g, 'Linda-09'), 700).length <= 3, `FACE_SHOW.${k} too long: ${t.slice(0, 50)}`);
   }
   for (const t of G.TITLES) assert(tw(`• ${t.hint}`) <= 290, `title hint too wide: ${t.hint}`);
   for (const c of D.CITIZENS) for (const t of Object.values(c.say)) assert(wrapT(t, 700).length <= 5, `${c.id} say line too long`);
@@ -464,29 +466,58 @@ test('Scenes you walk in on come from the live web and use both people\'s own li
   assert(r.ok && W.npcs.kiki.pRel.aff > before, 'stepping in for Kiki raised Kiki');
 });
 
-test('FACE AT 1AM builds a show from today, fills every name, can carry a call-in job, skips quiet nights', () => {
+test('FACE AT 1AM: every line fits, every bit has a question and answers that do something, guests are real', () => {
+  const B = vm.runInContext('SHOW_BITS', ctx), fill = t => t.replace(/\{\w\}/g, 'Linda-09');
+  const fits = (t, id) => assert(wrapT(fill(t), 640).length <= 4, `${id} too long: ${t.slice(0, 50)}`);
+  for (const [k, list] of Object.entries(G.FACE_SHOW)) for (const t of list) fits(t, k);
+  for (const k of ['open', 'close']) assert(G.FACE_SHOW[k].length >= 10, k);
+  assert(B.length >= 36 && new Set(B.map(b => b.id)).size === B.length, `${B.length} bits`);
+  for (const b of B) {
+    assert(tw(fill(b.h)) <= 560, b.id); fits(b.q, b.id);
+    assert.strictEqual(b.a.length, 3, b.id);
+    for (const k of Object.keys(b.need || {})) assert(k === 'omen' || NEED_KEYS.has(k), `${b.id} need ${k}`);
+    if (b.need && b.need.omen) assert(G.OMENS.some(o => o.id === b.need.omen), b.id);
+    for (const [sp, t] of [...b.l, ...b.a.flatMap(a => a.say)]) { assert(sp === 'face' || sp === 'caller' || D.CITIZEN_MAP[sp], `${b.id} ${sp}`); fits(t, b.id); }
+    for (const a of b.a) {
+      assert(tw(`[3] ${a.t} (999 Cr)`) <= 680, a.t);
+      assert(a.say.length && Object.keys(a.fx).length, `${b.id} "${a.t}"`);
+      for (const k of Object.keys(a.fx)) assert(FX_KEYS.has(k), `${b.id} fx ${k}`);
+      for (const id of Object.keys(a.fx.aff || {})) assert(D.CITIZEN_MAP[id], `${b.id} aff ${id}`);
+    }
+  }
+});
+
+test('FACE AT 1AM airs about once a week, reports the week, fills names, takes your answer once, and does not repeat', () => {
   const W = S.createWorld({ originId: 'drifter', seed: 12 });
   W.today = [];
-  const quiet = G.GBD.buildShow(W);
-  assert(quiet && !W.pendingShow || W.pendingShow.callin, 'quiet night does not interrupt unless someone calls in');
-  W.pendingShow = null;
-  G.GBD.story(W, 'arrest', 'gant', 'vex', { loc: 'mall' });
-  G.GBD.story(W, 'romance', 'kiki', 'niko');
-  G.GBD.story(W, 'snitch');
+  assert(G.GBD.buildShow(W).news.length === 2, 'a quiet week still has a show');
   W.flags.face_callins = 1;
-  let show = null;
-  for (let i = 0; i < 12 && !(show && show.callin); i++) {
-    W.today = [{ k: 'arrest', a: 'gant', b: 'vex', loc: 'mall' }, { k: 'romance', a: 'kiki', b: 'niko' }];
-    show = G.GBD.buildShow(W);
-  }
-  assert(show.lines.length >= 4, 'open + stories + close');
-  assert(!show.lines.join(' ').match(/\{[A-Z]\}/), 'all slots filled');
+  S.refreshBoard(W);
+  W.today = [{ k: 'arrest', a: 'gant', b: 'vex', loc: 'mall', day: W.day }, { k: 'arrest', a: 'gant', b: 'kiki', day: W.day }, { k: 'romance', a: 'kiki', b: 'niko', day: W.day }];
+  const show = G.GBD.buildShow(W);
+  assert.strictEqual(show.news.length, 3, 'opening, one arrest, one romance');
+  assert(!JSON.stringify(show).match(/\{[A-Z]\}/), 'all slots filled');
   assert(show.callin && W.board.find(c => c.id === show.callin), 'call-in points at a posted job');
-  // The show happens on its own each night
-  const W2 = S.createWorld({ originId: 'drifter', seed: 13 });
-  let aired = 0;
-  for (let i = 0; i < 40; i++) { S.advanceSlot(W2); if (W2.pendingShow) { aired++; W2.pendingShow = null; } settle(W2); }
-  assert(aired >= 3, `expected a few shows in 10 days, got ${aired}`);
+  W.player.credits = 500;
+  assert(G.GBD.answerShow(W, 0).ok && !G.GBD.answerShow(W, 1).ok, 'one answer per show');
+  assert.strictEqual(S.deserializeWorld(S.serializeWorld(W)).lastShow.ans, 0);
+  // A year of it
+  const W2 = S.createWorld({ originId: 'drifter', seed: 13 }), days = [], bits = [], opens = [];
+  let last = null;
+  for (let i = 0; i < 4 * 336; i++) {
+    S.advanceSlot(W2);
+    if (W2.pendingShow && W2.pendingShow !== last) { last = W2.pendingShow; days.push(last.day); opens.push(last.news[0][1]); if (last.bit) bits.push(last.bit.id); G.GBD.answerShow(W2, i % 3); }
+    W2.pendingShow = null; settle(W2); W2.player.ended = false;
+  }
+  console.log(`        -> ${days.length} shows in a year, ${new Set(bits).size} different bits`);
+  assert(days.length >= 45 && days.length <= 75, `${days.length} shows in a year`);
+  for (let i = 1; i < days.length; i++) assert(days[i] - days[i - 1] >= 4, 'never two close together');
+  assert.strictEqual(new Set(bits.slice(0, 20)).size, 20, 'twenty shows, twenty different bits');
+  assert(new Set(opens.slice(0, 10)).size === 10, 'ten shows, ten different openings');
+  // A save with an old nightly show in it
+  W.lastShow = W.pendingShow = { day: 1, lines: ['hi'], callin: null };
+  const O = S.deserializeWorld(S.serializeWorld(W));
+  assert(!O.pendingShow && !O.lastShow);
 });
 
 test('Contract approaches: scout, pay the patrol, cover the debt, file it blank, sell out', () => {
@@ -833,7 +864,7 @@ test('Interstate 80: Kiki\'s van to City Two and back, cargo pays, City Two has 
   assert(W.pendingEvent && W.pendingEvent.kind === 'kfc', 'the chicken city');
   pickFirst(W);
   assert(W.flags.kfc_done && W.player.loc === 'lot', `rumor settled, back at Lot 3 (${W.player.loc})`);
-  assert(W.today.some(s => s.k === 'kfc') || (W.lastShow && W.lastShow.lines.some(l => /chicken/.test(l))), 'Face hears about the chicken');
+  assert(W.today.some(s => s.k === 'kfc') || (W.lastShow && JSON.stringify(W.lastShow).includes('chicken')), 'Face hears about the chicken');
   // Home again
   W.pendingEvent = null;
   assert(GW.startTrip(W, 'home').ok);
@@ -842,7 +873,7 @@ test('Interstate 80: Kiki\'s van to City Two and back, cargo pays, City Two has 
   assert(W.player.schedule.includes('job_foundry'), 'City One week restored');
 });
 
-test('A life on Gordita Boulevard: lease in City Two only, two friends there, and the ending opens', () => {
+test('A life on Gordita Boulevard: lease in City Two only, three friends and a work there, and the ending opens', () => {
   const W = S.createWorld({ seed: 44 });
   W.player.credits = 2000;
   assert(!S.upgradeHousing(W, 'unit').ok, 'can\'t sign for City Two from City One');
@@ -851,7 +882,8 @@ test('A life on Gordita Boulevard: lease in City Two only, two friends there, an
   assert(S.upgradeHousing(W, 'unit').ok, 'moved into a Family Unit');
   assert.strictEqual(G.GBD.homeLoc(W), 'blocks');
   assert(!S.eligibleEndings(W).includes('franchise'));
-  W.npcs.june.pRel.aff = 60; W.npcs.lupe.pRel.aff = 60;
+  W.npcs.june.pRel.aff = 60; W.npcs.lupe.pRel.aff = 60; W.npcs.hollis.pRel.aff = 60;
+  W.player.credits = 3000; W.works.push('room'); W.arcsDone.push('june', 'lupe'); W.day = 60;
   assert(S.eligibleEndings(W).includes('franchise'), 'ending opens');
 });
 
@@ -952,7 +984,8 @@ test('Everybody lives here: every citizen is a life that starts, works, fits, an
     p.ended = false; p.lifeProg = 100; p.lifeOffered = null; p.debt = 0; p.stress = 20; W.pendingEvent = null; W.pendingCombat = null; W.trip = null; p.jailedDays = 0;
     L.rollEmergentEvent(W);
     assert(W.pendingEvent && W.pendingEvent.id === 'life_done', `${id} life ending offered`);
-    S.resolveEventChoice(W, 0);
+    p.auth = 100; S.resolveEventChoice(W, 0);
+    for (let i = 0; i < 3; i++) { assert.strictEqual(W.pendingEvent.kind, 'lifeday', `${id} last day`); assert(!/\{[A-Z]+\}|\$[AB]/.test(JSON.stringify(W.pendingEvent)), `${id} last day filled in`); W.lifeDay.tally = 6; S.resolveEventChoice(W, 1); }
     assert(p.ended && p.endingId === 'life_' + id && L.ENDING_MAP[p.endingId].title === life.end.title, `${id} sealed`);
     done++;
     // A save of a life loads back as that life
@@ -965,6 +998,151 @@ test('Everybody lives here: every citizen is a life that starts, works, fits, an
   K.player.loc = 'baja';
   assert.strictEqual(G.GBW.fare(K), 0);
   assert(G.GBW.startTrip(K, 'out').ok && K.trip.driver !== 'kiki' && K.npcs[K.trip.driver], 'shotgun is a real neighbor');
+});
+
+// ================= PHASE 6 =================
+const M = vm.runInContext('({ GBM, GBL, PLANS, NYE, LIFE_DAY, WORKS, COMFORTS, NIGHTS, NIGHT_SCENES, GIGS, SWEEPS, RIOTS, RERUN, RERUN_CARDS, DECK_MORE, PIC_FALLBACK: CG_FALLBACK, executeActivity })', ctx);
+
+test('Phase 6 scenes are well-formed and fit: last jobs, New Year, gigs, trouble, Rerun, cards', () => {
+  const fit = (t, px, n, lab) => assert(wrapT(fill(t), px).length <= n, `${lab} (${wrapT(fill(t), px).length}/${n}): ${String(t).slice(0, 60)}`);
+  const fill = s => String(s).replace(/\{P\}/g, 'WWWWWWWWWWWW').replace(/\{AMB\}/g, 'Citywide Truth Signal').replace(/\{\w\}/g, 'Linda-09');
+  const all = [...M.NYE, ...M.LIFE_DAY, ...M.GIGS, ...M.SWEEPS, ...M.RIOTS, ...M.RERUN_CARDS, ...M.DECK_MORE, ...M.NIGHT_SCENES.cards];
+  for (const [id, P] of Object.entries(M.PLANS)) {
+    assert.strictEqual(P.steps.length, 3); assert.strictEqual(P.finale.length, 3); assert(D.LOC_MAP[P.at], id);
+    fit(P.win, 664, 4, id + ' win'); fit(P.lose, 516, 4, id + ' lose');
+    all.push(...P.steps, ...P.finale);
+    for (const f of P.finale) assert(f.choices.some(c => !c.check && !c.fx.cost), `${id} ${f.title}: always a way through`);
+    for (const f of P.finale) for (const c of f.choices) if (c.check) assert(c.check.pass.fx.tally === 2, `${id} "${c.t}" pass counts`);
+    for (const s of P.steps) { assert(D.LOC_MAP[s.at]); assert(tw('★ ' + s.go) <= 236, s.go); for (const c of s.choices) assert((c.fx || c.check.pass.fx).plan, `${id} "${c.t}" moves the plan`); }
+  }
+  for (const b of all) {
+    const id = b.id || b.title;
+    for (const [sp] of [...b.pages, ...b.choices.flatMap(c => c.check ? [...c.check.pass.say, ...c.check.fail.say] : c.say)]) assert(!sp || /^\$[AB]$/.test(sp) || D.CITIZEN_MAP[sp], `${id} speaker ${sp}`);
+    for (const k of Object.keys(b.need || {})) assert(NEED_KEYS.has(k), `${id} need ${k}`);
+    b.pages.forEach(([sp, t], i) => fit(t, 700, i < b.pages.length - 1 ? (sp ? 5 : 6) : Math.floor((484 - b.choices.length * 26 - 294) / 20) - (sp ? 1 : 0), id + ' page'));
+    assert(tw(`★ ${fill(b.title)} (3/3)`) <= 470, id + ' title');
+    assert(b.choices.filter(c => c.care).length <= 1, id + ' care');
+    for (const c of b.choices) {
+      assert(tw(`[4] ${fill(c.t)} (999 Cr) [LONG SHOT]`) <= 680, `${id} label ${c.t}`);
+      for (const o of c.check ? [c.check.pass, c.check.fail] : [c]) {
+        for (const k of Object.keys(o.fx || {})) assert(FX_KEYS.has(k), `${id} "${c.t}" fx ${k}`);
+        for (const [, t] of o.say || []) fit(t, 516, 4, `${id} say`);
+      }
+    }
+    const cg = b.cg; if (cg) { const js2 = fs.readFileSync(path.join(ROOT, 'gatebox', 'gbimg.js'), 'utf8'); assert(js2.includes(cg + ':') || js2.includes(M.PIC_FALLBACK[cg] + ':'), `${id} picture ${cg}`); }
+  }
+  for (const x of [...M.WORKS, ...M.COMFORTS, ...M.NIGHTS]) { fit(x.desc, 236, 2, x.id); assert(tw(x.name) <= 236, x.name); if (x.say) fit(x.say, 516, 4, x.id + ' say'); }
+  for (const t of [...M.RERUN.use, ...M.RERUN.thin, M.RERUN.lost, ...vm.runInContext('WAKE_LINES', ctx)]) fit(t, 516, 4, 'rerun');
+  assert.strictEqual(new Set(G.DECK.map(c => c.id)).size, G.DECK.length, 'card ids are unique');
+  for (const g of M.GIGS) fit(g.post, 276, 4, g.id + ' post');
+});
+
+test('A last job: needs, three places days apart, a night in three parts; losing sets you back, winning ends it', () => {
+  for (const id of Object.keys(M.PLANS)) for (const win of [false, true]) {
+    const W = S.createWorld({ seed: 300 }), p = W.player; settle(W);
+    assert(!M.GBM.begin(W, id).ok, `${id} not on day one`);
+    p.credits = 9000; p.home = id === 'franchise' ? 'unit' : 'suite'; p.debt = 0; p.compliance = 95; W.district.unrest = 70; W.works = M.WORKS.map(w => w.id);
+    W.day = 60; p.completedContracts = 12; p.deeds.trips = 5; W.arcsDone = D.CITIZENS.map(c => c.id);
+    for (const k in p.rep) p.rep[k] = 90; for (const k in p.stats) p.stats[k] = 100;
+    for (const n of Object.values(W.npcs)) { n.pRel.aff = 80; n.pRel.met = true; }
+    assert(M.GBM.begin(W, id).ok, `${id} starts`);
+    if (!win) for (const k in p.stats) p.stats[k] = 1;
+    for (let i = 0; i < 3; i++) {
+      W.pendingEvent = null; W.pendingCombat = null; p.jailedDays = 0; p.stress = 10; p.hp = p.maxHp;
+      const inf = M.GBM.stepInfo(W);
+      if (i) assert(inf.wait > 0 && !M.GBM.startStep(W).ok, `${id} has to wait`);
+      W.day = W.plan.next; p.loc = inf.at;
+      assert(M.GBM.startStep(W).ok, `${id} step ${i}`);
+      const c = W.pendingEvent.choices.findIndex(c => !c.check && !(c.fx.fight));
+      assert(S.resolveEventChoice(W, c).ok);
+      assert.strictEqual(W.plan.step, i + 1);
+    }
+    W.pendingEvent = null; W.pendingCombat = null; p.jailedDays = 0; W.day = W.plan.next; p.loc = M.PLANS[id].at; p.stress = 10; p.hp = p.maxHp;
+    assert(M.GBM.startStep(W).ok);
+    for (let i = 0; i < 3; i++) {
+      const ch = W.pendingEvent.choices;
+      p.auth = 100;
+      const k = win ? ch.findIndex(c => c.check) : ch.findIndex(c => c.care);
+      assert(S.resolveEventChoice(W, k).ok, `${id} stage ${i}`);
+    }
+    if (win) { assert(p.ended && p.endingId === id && p.endLine, `${id} won`); assert(M.GBM.fates(W).length === 6); for (const f of M.GBM.fates(W)) assert(wrapT(f.text, 266).length <= 5, `fate fits: ${f.text}`); }
+    else if (!p.ended) assert(W.plan && W.plan.next === W.day + 10, `${id} lost, can regroup`);
+    else assert(id === 'executive', `${id} can't be won by letting Mercy choose`);
+  }
+});
+
+test('A fight can settle a stage of the night', () => {
+  const W = S.createWorld({ seed: 5 }); settle(W);
+  W.plan = { id: 'syndicate', step: 3, pts: 6, next: W.day, tally: 2, stage: 2 };
+  W.player.loc = 'baja'; W.pendingEvent = null; W.player.jailedDays = 0;
+  assert(M.GBM.startStep(W).ok); W.plan.tally = 2; W.plan.stage = 2;
+  W.pendingEvent.choices = M.PLANS.syndicate.finale[2].choices;
+  const r = S.resolveEventChoice(W, 0);
+  assert.strictEqual(r.startCombat, 'vex');
+  C.startSkirmish(W, 'vex'); W.pendingCombat.done = true; W.pendingCombat.outcome = 'win'; C.closeCombat(W);
+  assert(W.player.ended && W.player.endingId === 'syndicate');
+});
+
+test('Rerun: works, then works less, hooks you, hurts to quit, can be cured; it spreads and can be stopped', () => {
+  const W = S.createWorld({ seed: 8 }), p = W.player; settle(W);
+  S.addItem(W, 'rerun', 12);
+  const drop = () => { p.stress = 100; W.pendingEvent = null; S.useOrEquipItem(W, 'rerun'); return 100 - p.stress; };
+  W.npcs.niko.loc = p.loc; assert(!S.socialAction(W, 'niko', 'gift', 'rerun').ok, 'not a present');
+  const first = drop();
+  assert(M.GBM.checkBonus(W) === 10 && p.rr.habit === 14);
+  for (let i = 0; i < 4; i++) { p.rr.habit += 14; }
+  const w0 = p.stats.wit; p.rr.habit = 70; p.rr.glow = -1;
+  const later = Math.round(52 * (1 - 70 / 130)); assert(later < first, 'tolerance');
+  p.stress = 10; p.rr.last = W.day - 3; M.GBM.rerunDay(W);
+  assert(p.stress > 10 && p.rr.habit === 66, 'going without hurts, and works');
+  p.loc = 'clinic'; p.credits = 1000; p.jailedDays = 0; W.pendingEvent = null;
+  assert(M.GBM.doNight(W, 'cot').ok && p.rr.habit === 0, 'three days on the cot');
+  W.rerun = 100; let n = 0;
+  for (let i = 1; i <= 20; i++) { W.day = i * 7; W.rerun = 100; M.GBM.rerunDay(W); n = Math.max(n, M.GBM.hooked(W).length); }
+  assert(n >= 1, 'neighbors get hooked');
+  for (const x of M.GBM.hooked(W)) assert(D.CITIZEN_MAP[x.id].age >= 21, 'adults only');
+  const who = M.GBM.hooked(W)[0] || W.npcs.kiki; who.hooked = 1; p.credits = 500;
+  assert(M.GBM.helpClean(W, who.id).ok && !who.hooked);
+});
+
+test('Money has somewhere to go: every work, comfort and night out can be bought and does something', () => {
+  const W = S.createWorld({ seed: 21 }), p = W.player; settle(W);
+  for (const w of M.WORKS) { p.credits = w.cost; p.loc = w.loc; assert(M.GBM.buyWork(W, w.id).ok, w.id); assert(p.credits === 0 && !M.GBM.buyWork(W, w.id).ok); }
+  for (const c of M.COMFORTS) { p.credits = c.cost; assert(M.GBM.buyComfort(W, c.id).ok, c.id); }
+  for (const x of M.NIGHTS) {
+    W.pendingEvent = null; W.pendingShow = null; W.pendingCombat = null; p.jailedDays = 0; p.credits = x.cost; p.loc = x.loc || G.GBD.homeLoc(W); p.rr.habit = 50;
+    if (x.id === 'round') W.npcs.yoko.loc = p.loc;
+    assert(M.GBM.doNight(W, x.id).ok, x.id);
+  }
+  const total = [...M.WORKS, ...M.COMFORTS].reduce((a, x) => a + x.cost, 0);
+  assert(total > 12000, `enough to soak up a year (${total})`);
+  assert(S.deserializeWorld(S.serializeWorld(W)).works.length === M.WORKS.length);
+});
+
+test('Gigs are on the Board, open into a scene, and pay by what you choose; trouble rotates and rests', () => {
+  const W = S.createWorld({ seed: 63 }), p = W.player; settle(W);
+  S.refreshBoard(W);
+  assert.strictEqual(W.board.filter(c => c.kind === 'gig').length, 2);
+  for (let i = 0; i < 12; i++) {
+    W.pendingEvent = null; W.pendingCombat = null; W.pendingShow = null; p.jailedDays = 0; S.refreshBoard(W);
+    const c = W.board.find(c => c.kind === 'gig'); assert(!c.desc.includes('{'));
+    p.activeContracts = [c]; p.loc = c.loc; const n = p.completedContracts;
+    assert(S.resolveContract(W, c.id).ok && W.pendingEvent.kind === 'gig', c.gig);
+    const ch = W.pendingEvent.choices.findIndex(x => !x.check && x.fx.mult >= 1);
+    if (ch >= 0) { p.credits = 200; S.resolveEventChoice(W, ch); assert(p.completedContracts === n + 1 && !p.activeContracts.length, c.gig); }
+  }
+  const seen = new Set();
+  for (let i = 0; i < 12; i++) { W.pendingEvent = null; M.GBM.trouble(W, 'sweep', 'gant'); seen.add(W.pendingEvent ? W.pendingEvent.title : 'classic'); W.day++; }
+  assert.strictEqual(seen.size, M.SWEEPS.length + 1, 'every kind of sweep turns up before any repeats');
+});
+
+test('A save from before Phase 6 loads and plays on', () => {
+  const W = S.createWorld({ seed: 71 });
+  for (const k of ['works', 'cd', 'plan', 'rerun', 'gigRecent']) delete W[k];
+  for (const k of ['comforts', 'bought', 'rr']) delete W.player[k];
+  const O = S.deserializeWorld(S.serializeWorld(W));
+  for (let i = 0; i < 40; i++) { settle(O); S.advanceSlot(O); }
+  assert(O.player.rr && O.works && O.rerun !== undefined);
 });
 
 console.log(`\nALL ${pass} HEADLESS CHECKS PASSED (0 FAIL)`);

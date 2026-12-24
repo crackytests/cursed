@@ -307,7 +307,9 @@ function finishCombat(W, B, outcome) {
 }
 
 function closeCombat(W) {
+  const B = W.pendingCombat;
   W.pendingCombat = null;
+  if (typeof GBM !== 'undefined') GBM.afterFight(W, B); // a last job can turn on a fight
 }
 
 if (typeof module !== 'undefined') {

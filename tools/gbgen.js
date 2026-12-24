@@ -1,6 +1,6 @@
 // GATEBOX: LIFE IN THE UNDERCITY (gatebox/)
 // 1991-1994 Japanese dark biomechanical-scrapyard cyberpunk OVA & 68k-X CG art pipeline via Codex CLI imagegen.
-// Usage: node tools/gbgen.js [wave=1|2|3|4|5] [only=name,name] [jobs=4] [force=1] [list=1]
+// Usage: node tools/gbgen.js [wave=1|2|3|4|5|6] [only=name,name] [jobs=4] [force=1] [list=1]
 'use strict';
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -32,6 +32,44 @@ const STYLE_PORT = (desc) =>
 
 // [wave, prompt, optionalRefPath]
 const M = {
+  // ==================== WAVE 6: finales, New Year, RERUN (9) ====================
+  cg_fin_table: [6, STYLE_CG(
+    'A tense midnight summit of an undercity crime syndicate around a long table made of a salvaged freight door in a rain-dripping smuggler tunnel: hard-faced bosses in patched coats, one with a rusted prosthetic arm, an empty chair at the head of the table facing the viewer, hanging lamps, crates steaming behind them. The important subject sits in the upper half of the frame; the lower half is simple floor, table or shadow.',
+    'lamp amber, rust red, teal rain haze, ink black'
+  )],
+  cg_fin_hearing: [6, STYLE_CG(
+    'A lone undercity resident seen from behind standing at the center of a vast obsidian and brass corporate hearing chamber, three tiers of shadowed executives behind tall desks looking down, one cold window wall showing polluted night sky, a single overhead light. The important subject sits in the upper half of the frame; the lower half is simple floor, table or shadow.',
+    'obsidian black, polished brass, cold magenta, pale lamplight'
+  )],
+  cg_fin_gate: [6, STYLE_CG(
+    'The instant a colossal corporate bulkhead gate is forced open by a crowd of undercity workers with cutting torches and pry bars, white light and steam pouring through the crack, behind it rows of translucent sleeping pods with lids beginning to rise, a lone figure in front with an arm raised. The important subject sits in the upper half of the frame; the lower half is simple floor, table or shadow.',
+    'torch orange, phosphor green, pale cyan pod light, wet black'
+  )],
+  cg_fin_charter: [6, STYLE_CG(
+    'A whole neighborhood crammed into the atrium of a half-buried 1990s shopping mall at night, lit by paper lanterns and noodle steam, people standing on broken escalators, a long hand-made banner cloth with no writing hanging above a table where one person leans down to sign a large sheet, everyone leaning in to watch. The important subject sits in the upper half of the frame; the lower half is simple floor, table or shadow.',
+    'lantern amber, warm noodle steam, weathered teal concrete, soft red'
+  )],
+  cg_fin_signal: [6, STYLE_CG(
+    'A lone figure wired into a towering wall of old CRT televisions in a flooded cable vault, chalk diagrams glowing on the concrete all around, a huge crack in the wall behind splitting open with red light turning to bone white, every screen showing the same burst of static. The important subject sits in the upper half of the frame; the lower half is simple floor, table or shadow.',
+    'phosphor green, blood red, bone white chalk, deep indigo'
+  )],
+  cg_fin_road: [6, STYLE_CG(
+    'A battered smuggler van airborne through an exploding barrier at a desert interstate checkpoint at night, headlights blazing, crates tumbling out of the open rear doors, patrol lights scattering behind, a colossal megacity tower shrinking on the horizon under a sky full of stars. The important subject sits in the upper half of the frame; the lower half is simple floor, table or shadow.',
+    'headlight amber, desert violet, turquoise tail glow, ink black'
+  )],
+  cg_fin_menu: [6, STYLE_CG(
+    'A giant fast-food boulevard at night in a purple corporate food city, every enormous illuminated menu board going blank and dark at once, a crowd in the street sharing home-cooked food from pots and folding tables under strings of small bulbs, steam rising, faces lit warm. The important subject sits in the upper half of the frame; the lower half is simple floor, table or shadow.',
+    'franchise purple, warm bulb gold, teal soda glow, soft black'
+  )],
+  cg_newyear: [6, STYLE_CG(
+    'New Year night on the roof ducts of an undercity slum far beneath a megacity: a small group of neighbors sharing a blanket and steaming noodle bowls, looking up at sparks falling from the layers above like fireworks through a gap in the concrete ceiling. The important subject sits in the upper half of the frame; the lower half is simple floor, table or shadow.',
+    'spark gold, deep blue concrete, lantern amber, faint magenta'
+  )],
+  cg_rerun: [6, STYLE_CG(
+    'A dim back room in an undercity squat: three adults slumped on old mall benches, faces blissful and empty, lit by a soft golden glow from small glass vials in their hands, a faint ghostly sunny suburban street projected over the wet concrete wall behind them like a dream leaking out, uneasy and sad mood. The important subject sits in the upper half of the frame; the lower half is simple floor, table or shadow.',
+    'sickly gold, bruised violet, damp concrete grey, ink black'
+  )],
+
   // ==================== WAVE 1: Title Key Art & 8 Undercity Locations (9) ====================
   bg_title: [1, STYLE_BG(
     'A breathtaking towering subterranean megacity canyon at night looking up from the lowest scrap-iron slums toward an impossibly high colossal concrete-and-steel corporate spire disappearing into polluted clouds: multi-tiered corrugated apartments bolted onto giant structural pillars, crisscrossing steel catwalks, tangled giant biomechanical ribbed coolant conduits dripping steam, glowing sodium-amber street food stalls far below, and a lone silhouetted drifter in a tattered high-collar work coat standing on a wet steel balcony rail in the lower right foreground gazing upward.',

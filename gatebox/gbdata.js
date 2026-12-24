@@ -27,7 +27,7 @@ const LOCATIONS = [
     id: 'tenement', name: 'Capsule Stacks', short: 'CAPSULES', tier: -1, mapX: 112, mapY: 320, bg: 'bg_tenement',
     owner: 'union', sec: 28, danger: 32,
     desc: 'Concrete sleeping tubes under a pipe that drips on the same spot every night. Rent every seven days.',
-    shop: ['rat_tin', 'calm_stim'],
+    shop: ['rat_tin', 'calm_stim', 'rerun'],
     jobs: [], studies: [], rests: ['rest_bunk', 'rest_tape'],
   },
   {
@@ -48,7 +48,7 @@ const LOCATIONS = [
     id: 'baja', name: 'Kiki\'s Smuggler Sluice', short: 'BAJA SLUICE', tier: -1, mapX: 590, mapY: 356, bg: 'bg_baja',
     owner: 'crime', sec: 18, danger: 58,
     desc: 'The freight tunnel out to Interstate 80. On a still night you can smell the other city.',
-    shop: ['gordita_pack', 'leno_vhs', 'vibro_knife', 'auto_pistol', 'forged_stamp'],
+    shop: ['gordita_pack', 'leno_vhs', 'vibro_knife', 'auto_pistol', 'forged_stamp', 'rerun'],
     jobs: ['job_smuggle'], studies: ['study_pit'], rests: [],
   },
   {
@@ -70,7 +70,7 @@ const LOCATIONS = [
     owner: 'corp', sec: 72, danger: 42,
     desc: 'Thousands of people asleep in rows, running the city with their dreams. It is very quiet. Nobody talks up here.',
     shop: ['espresso', 'trauma_patch', 'tac_optics'],
-    jobs: ['job_pod'], studies: ['study_tech', 'study_occult'], rests: [],
+    jobs: ['job_pod', 'job_skim'], studies: ['study_tech', 'study_occult'], rests: [],
   },
   {
     id: 'spire', name: 'Lower Spire Compliance Gate', short: 'SPIRE GATE', tier: 2, mapX: 540, mapY: 78, bg: 'bg_spire',
@@ -119,7 +119,7 @@ const LOCATIONS = [
     id: 'lot', city: 2, name: 'Drive-Thru Lot 3', short: 'LOT 3', tier: -1, mapX: 430, mapY: 372, bg: 'bg_lot',
     owner: 'crime', sec: 14, danger: 44,
     desc: 'The edge of town, where the interstate comes in. A dead speaker post that people sit around at night. Tico parks here.',
-    shop: ['house_salsa', 'gordita_pack', 'vibro_knife', 'forged_stamp'],
+    shop: ['house_salsa', 'gordita_pack', 'vibro_knife', 'forged_stamp', 'rerun'],
     jobs: [], studies: ['study_benny'], rests: [],
   },
 ];
@@ -200,6 +200,7 @@ const ITEMS = [
   { id: 'espresso',       name: 'Spire Synthetic Espresso',short: 'Spire Coffee',kind: 'food',       price: 34,  hp: 8,  stress: -16, giftTags: ['corp', 'tech'],       desc: 'Executive roast. Smells like a meeting you weren\'t invited to.' },
   { id: 'trauma_patch',   name: 'Bio-Gel Trauma Patch',    short: 'Trauma Patch',kind: 'med',        price: 45,  hp: 55, stress: -4,  giftTags: ['tech', 'law'],        desc: 'Seals a cut in seconds. Itches for a week.' },
   { id: 'calm_stim',      name: 'Neuro-Calm Ampoule',      short: 'Calm Stim',   kind: 'med',        price: 38,  hp: 10, stress: -32, giftTags: ['corp', 'worker'],     desc: 'Takes the edge off. Like a pod, but you get to keep your day.' },
+  { id: 'rerun',          name: 'Rerun (Gold Vial)',       short: 'Rerun',       kind: 'contraband', price: 70,  hp: 0,  stress: -52, illegal: true, giftTags: [], c2: 1.3, desc: 'One good day, skimmed off somebody asleep. Works great. Works a little less great every time.' },
   { id: 'forged_stamp',   name: 'Forged Compliance Stamp', short: 'Fake Stamp',  kind: 'contraband', price: 115, hp: 0,  stress: 0,   illegal: true, heatClear: 22, giftTags: ['crime', 'smuggler', 'carl'], desc: 'Makes your file look boring. Boring is the safest thing a file can be.' },
   // Weapons
   { id: 'iron_knuckles',  name: 'Scrap-Iron Knuckles',     short: 'Iron Knuck.', kind: 'weapon',     price: 55,  atk: 7,  def: 1,  desc: 'Rebar, bent by hand. Somebody\'s hand.' },
@@ -251,6 +252,11 @@ const ACTIVITIES = [
     pay: 64, stress: 14, hp: -2, stats: { chrome: 2, wit: 2 }, rep: { corp: 3, occult: 1 }, heat: -1, compliance: 3,
     req: { chrome: 26, maxHeat: 60 },
     flavor: 'Flush coolant along the sleeping rows. Some of them smile. You try not to look.',
+  },
+  {
+    id: 'job_skim', name: 'Skim the Coolant', short: 'SKIM RERUN', cat: 'job', loc: 'pods', career: 'crime',
+    pay: 92, stress: 16, hp: -3, stats: { nerve: 2, sin: 4 }, rep: { crime: 3, rebel: -3, union: -1 }, heat: 11, compliance: -4,
+    flavor: 'A tap, a funnel, a rack of little vials. You try not to read the names on the pods.',
   },
   // Study / Training (Princess Maker 2 classes)
   {
@@ -389,7 +395,7 @@ const CITIZENS = [
     stats: { grit: 16, chrome: 48, wit: 52, charm: 34, nerve: 36, sin: 20 },
     combat: { hp: 105, atk: 18, def: 20, skill: 'Feedback Shriek', skillDesc: 'Raw CRT static into the nearest optic nerve.' },
     schedule: ['vault', 'vault', 'vault', 'vault'],
-    bio: 'A backup of a man on a stack of CRTs. On the air every night at one. Rents his power from GateBox now.',
+    bio: 'A backup of a man on a stack of CRTs. On the air at one in the morning, once a week. Rents his power from GateBox now.',
     lines: {
       stranger: 'Okay, careful with the cord. That one\'s me. Unplug me and it\'s just the GateBox jingle down here forever. Nobody wants that, right?',
       warm: 'They used to be my mortal enemies, the GateBoxes. Now I pay them for electricity. That\'s, I don\'t know, man. That\'s life.',
@@ -1121,37 +1127,37 @@ const INITIAL_RELATIONS = [
 const ENDINGS = [
   {
     id: 'syndicate', title: 'SYNDICATE SOVEREIGN', cg: 'cg_heist', col: '#e84848',
-    reqText: 'Crime Rep >= 60, Credits >= 800, Sin >= 45',
+    reqText: 'Syndicate rep, Sin, ten jobs, a friend in the trade. Then sit in THE EMPTY CHAIR.',
     summary: 'Every crate that moves in District 09 moves because you nodded. Even the Spire pays the toll.',
     epilogue: 'The Sluice, the mall stalls, the stolen pod cycles: all of it goes through you now. Gant drinks at the corner bar and doesn\'t look over. Linda-09 sends polite couriers instead of riot squads. You never got out of the Undercity. You bought it. Some nights that feels like the same thing.',
   },
   {
     id: 'executive', title: 'SPIRE EXECUTIVE DIRECTOR', cg: 'cg_boardroom', col: '#f060b0',
-    reqText: 'Corp Rep >= 65, Compliance >= 75, Credits >= 900',
+    reqText: 'Corp rep, a spotless file, the Spire Suite. Then survive THE HEARING.',
     summary: 'You climbed out. The window faces up. Nobody up here looks down, and after a while, neither do you.',
     epilogue: 'The air smells like filters and good coffee. From the window you can just see the sodium lights of the Buried Mall, tiny, like somebody else\'s problem. Linda-09 signs your promotion and says it\'s fine, and for once she means it. Down there, people still say your name. Mostly as a warning.',
   },
   {
     id: 'revolution', title: 'ARCHITECT OF THE FREE SUMP', cg: 'cg_awakening', col: '#48e888',
-    reqText: 'Rebel Rep >= 65, District Unrest >= 55 or 2+ Rebel Allies',
+    reqText: 'Rebel rep, an angry district, three friends. Then open THE GATE.',
     summary: 'The barricades went up, Face got past the jammer, and the pods opened. Now comes the part nobody planned.',
     epilogue: 'At dawn the scanner arches at the Spire gate are cracked and steaming. People step out of the pods into cold, real air, and a lot of them ask to go back. Kuroda\'s whistle blows anyway. Face says on air that he doesn\'t know what happens next, and that this is, honestly, the best part.',
   },
   {
     id: 'guildmaster', title: 'PILLAR OF THE BURIED MALL', cg: 'bg_mall', col: '#f0a030',
-    reqText: 'Union Rep >= 60, a City One home above the Capsule, Debt == 0, Heat < 30',
+    reqText: 'Guild rep, a real home, no debt, two works paid for. Then sign THE CHARTER.',
     summary: 'Wages paid, debts cleared, neighbors covered. You made a basement into a neighborhood.',
     epilogue: 'Tama gives you the spare key to the atrium shutters and goes to bed early for the first time in thirty years. Kuroda\'s charter is on the wall. Yoko\'s grid keeps the lights on even when somebody upstairs gets annoyed. It stops feeling like leftovers. It starts feeling like home.',
   },
   {
     id: 'conduit', title: 'GHOST IN THE CONDUIT', cg: 'bg_vault', col: '#58e8f8',
-    reqText: 'Occult Rep >= 60, Wit >= 55, Bond >= 55 with Ghost or Face',
+    reqText: 'Conduit rep, Wit, a bond with Ghost or Face. Then answer THE RADIO IN THE WALL.',
     summary: 'Ghost\'s chalk, Face\'s signal, and you in the middle. The red thing in the wall is a radio now.',
     epilogue: 'The vault glows green and bone-white. The crack still hums, but now it hums in key. The mainframe can\'t tell where its code stops and the Undercity\'s ghosts start. When a TV flickers anywhere in City One, that\'s you, laughing. Ghost wants it noted that he did most of the math.',
   },
   {
     id: 'border_runner', title: 'INTERSTATE 80 LEGEND', cg: 'bg_baja', col: '#30d0c0',
-    reqText: 'Bond >= 65 with Kiki Baja, Credits >= 550, Nerve >= 45',
+    reqText: 'Kiki\'s trust, Nerve, four trips up the road. Then make THE LONG RUN.',
     summary: 'You took the shotgun seat. City One got small in the mirror. The road was the whole point.',
     epilogue: 'Behind you, Mega City One shrinks to a column of wet girders. Ahead, the amber ramps of Gordita Boulevard, and past that, rumors of a city where all the chicken is microwaved. Kiki says the rumor\'s true. Kiki has never been. Two tacos, a gordita, and the road.',
   },
@@ -1163,13 +1169,13 @@ const ENDINGS = [
   },
   {
     id: 'survivor', title: 'SURVIVOR OF DISTRICT 09', cg: 'cg_alley', col: '#d8c8a0',
-    reqText: 'Live through 2039 on your own terms',
+    reqText: 'Live through 2039. Then pick where you are at midnight.',
     summary: 'Not a boss, not an executive, not a martyr, not asleep. A whole year, and you\'re still you.',
     epilogue: 'Rain on the corrugated roof. The 2040 shift siren. People you met rose, fell, moved in together, stopped talking, started again. You kept your coat mostly dry and your name your own. Tomorrow\'s a shift. That\'s fine. That\'s more than fine, actually.',
   },
   {
     id: 'franchise', title: 'A LIFE ON GORDITA BOULEVARD', cg: 'bg_gordita', col: '#c070f0',
-    reqText: 'Live in City Two, Bond >= 50 with two neighbors there',
+    reqText: 'A home in City Two, three friends, one work. Then THE NIGHT THE MENU WENT DARK.',
     summary: 'You moved up the interstate and stayed. The menu never changes. The people on the other side of the window do.',
     epilogue: 'Your kiosk window still opens. People still knock on it at night and order, and some nights you make them something that isn\'t on the menu. Lupe has a door now. June\'s plaque is back up. Della sends you a memo she wrote herself; it just says "thank you." You still don\'t really like gorditas. You eat them anyway, with people you like, which turns out to be most of what food is for.',
   },

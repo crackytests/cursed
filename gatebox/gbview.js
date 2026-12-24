@@ -135,8 +135,8 @@ function drawHelp(UI) {
         '• STORIES: When somebody has something to tell you, they get a ! mark. Be',
         '  where they are, and it happens. Every citizen\'s story has an end.',
         '• SCENES: Sometimes you walk in on two people. What you do there sticks.',
-        '• FACE AT 1AM: Face does a show every night about what happened. Sometimes',
-        '  somebody calls in with a job.',
+        '• FACE AT 1AM: Once a week Face goes over the news, argues with somebody, and',
+        '  asks you something. You can answer. Sometimes there\'s a job in it.',
         '• MERCY-09: Your capsule comes with a care unit. She\'ll decide things for you.',
         '  It\'s easier. Every time she does, AUTHORSHIP drops and she hides more of',
         '  your options. PUSH BACK to see them. Whether that matters is up to you.',
@@ -161,18 +161,34 @@ function drawHelp(UI) {
       ],
     },
     {
+      title: 'HOW TO PLAY — MONEY, AND RERUN',
+      lines: [
+        '• SPEND IT: The Market has a SPEND IT tab. Pay for pumps, a press or a night',
+        '  school and the whole district changes for good. Buy things for your place.',
+        '  Throw a dinner. Lose a hundred at cards.',
+        '• GIGS: Some jobs on the Board turn into something once you get there.',
+        '• RERUN: Somebody else\'s good day, in a gold vial. It kills stress and makes',
+        '  you sharper today. It builds a HABIT: it works less, then you need it.',
+        '  Quit cold (it hurts for a while) or pay for three days on Marrow\'s cot.',
+        '• It spreads. Neighbors can get hooked. You can help them, or sell to them.',
+        '  It comes from somewhere. You could go and find out where.',
+        '• PRACTICE: Reputation from plain shifts slows at 40, and stats slow at 45.',
+        '  Board jobs hold up till 50. Stories and scenes always count in full.',
+      ],
+    },
+    {
       title: 'HOW TO PLAY — PATHS & ENDINGS',
       lines: [
         'Live any life you want — and double-cross anyone along the way:',
-        '  1. CRIMINAL (Rust-Claw / Baja): Smuggle Gorditas, extort, rule the Sluice.',
+        '  1. CRIMINAL (Rust-Claw / Baja): Smuggle gorditas, extort, rule the Sluice.',
         '  2. EMPLOYEE / GUILD: Work shifts, defend neighbors, own a Mall storefront.',
         '  3. REVOLUTIONARY: Print flyers, spark riots, wake the Middle Layer sleepers.',
         '  4. CORPORATE EXECUTIVE: Keep Compliance spotless, climb into Linda\'s Spire.',
         '  5. CONDUIT MYSTIC: Master occult math with Spooky Ghost & Original Face.',
         '  6. THE ROAD: Ride shotgun with Kiki, or move up the interstate for good.',
         '',
-        'Check DISTRICT -> LIFE LEGACY & ENDINGS anytime to seal one you qualify for, or',
-        'survive Year 2039 (336 days) and keep playing forever in Endless Sandbox!',
+        'Endings are jobs you pull off. DISTRICT shows what each one needs. Then it\'s',
+        'three setups and one big night. Or live to New Year, 2040, and keep going.',
         'Keys: 1-0 bottom bar & choices · 1-6 in fights · P push back · M ask Mercy',
         '      ESC back · F fullscreen.',
       ],
@@ -351,6 +367,7 @@ function drawHub(UI) {
   text(p.name, 78, 60, C.hi, C.blk);
   text(truncText(p.careerTitle, 154), 78, 78, C.cyn, C.blk);
   text(`COMP: ${p.compliance}`, 78, 96, p.compliance >= 60 ? C.grn : C.dim, C.blk);
+  if (p.rr.habit) text(`RERUN ${p.rr.habit}`, 154, 96, p.rr.habit >= 60 ? C.red : C.amb, C.blk);
   const lov = p.lover && W.npcs[p.lover];
   text(lov ? `♥ ${lov.short}` : `CONTRACTS: ${p.completedContracts}`, 78, 112, lov ? C.mag : C.dim, C.blk);
 
@@ -405,6 +422,10 @@ function drawHub(UI) {
   if (rv && !rv.gone && rv.loc === p.loc && rv.lastMet !== W.day && !GBW.inC2(W)) {
     btn(256, 318, 246, 30, `${RIVALS[rv.id].short.toUpperCase()} IS AT THE BOARD ►`, () => UI.meetRival(), { col: hx(RIVALS[rv.id].col) });
   }
+
+  // The big thing you're working on, when you're standing where it happens
+  const pi = GBM.stepInfo(W);
+  if (pi && pi.ready) btn(256, 280, 246, 30, `★ ${pi.go}`, () => UI.doPlanStep(), { col: C.hi, br: C.mag, hbr: C.hi });
 
   // Active contract quick-turn-in badge in center-bottom if ready at THIS location!
   const readyC = p.activeContracts.find(c => (c.targetId ? W.npcs[c.targetId].loc : c.loc) === p.loc);
@@ -496,7 +517,7 @@ function drawNPC(UI) {
   const fac = FACTIONS[n.faction];
   const facBadge = `[${fac.name.toUpperCase()}]`;
   text(facBadge, 740 - tw(facBadge), 62, hx(fac.col), C.blk);
-  text(truncText(`${n.role}  •  MOOD: ${n.mood}`, 518), 222, 82, C.bone, C.blk);
+  text(truncText(`${n.role}  •  MOOD: ${n.mood}${n.hooked ? '  •  ON RERUN' : ''}`, 518), 222, 82, C.bone, C.blk);
   drawWrapped(def.bio, 222, 102, 516, 2, C.dim, C.blk, 17);
 
   // Living Economy + Ambition Bar
@@ -545,7 +566,7 @@ function drawNPC(UI) {
   panel(16, 370, 736, 134, C.pnl, C.fr2);
   if (UI.giftPick) {
     text(`CHOOSE GIFT FOR ${n.short.toUpperCase()} (FAVORITES: ${def.likes.map(id => ITEM_MAP[id].short).join(', ')})`, 30, 376, C.hi, C.blk);
-    const giftable = p.inv.filter(x => x.qty > 0);
+    const giftable = p.inv.filter(x => x.qty > 0 && x.id !== 'rerun');
     if (!giftable.length) {
       text('Your pack is empty! Buy food, tapes, or gear at the Market.', 30, 412, C.dim, C.blk);
     } else {
@@ -591,6 +612,10 @@ function drawNPC(UI) {
     btn(26, 456, 210, 34, `POST ${bail} Cr BAIL`, () => UI.doSocial(n.id, 'bail'), { col: C.hi, dis: p.credits < bail });
   } else if (GBD.verbOk(W, n, 'confront')) {
     btn(26, 456, 174, 34, 'CONFRONT (FIGHT!)', () => UI.doSocial(n.id, 'confront'), { col: C.red });
+  }
+  if (n.hooked && !n.jailedDays) {
+    btn(244, 456, 178, 34, `HELP QUIT (${GBM.cleanCost(W)}Cr)`, () => UI.doRerun(n.id, 'helpClean'), { col: C.grn, dis: p.credits < GBM.cleanCost(W) });
+    btn(428, 456, 166, 34, `SELL A RERUN (${hasItem(W, 'rerun')})`, () => UI.doRerun(n.id, 'sellDose'), { col: C.red, dis: !hasItem(W, 'rerun') });
   }
   btn(600, 456, 140, 34, 'BACK [ESC]', () => { UI.giftPick = false; UI.setMode('hub'); }, { col: C.amb });
 }
@@ -689,16 +714,16 @@ function drawWork(UI) {
 
   ACTIVITIES.filter(a => (a.city || 1) === GBW.cityOf(W.player.loc)).forEach((a, i) => {
     const col = i % 2, row = (i / 2) | 0;
-    const x = 24 + col * 362, y = 86 + row * 60;
+    const x = 24 + col * 362, y = 84 + row * 52;
     const chk = canDoActivity(W, a.id);
     const catCol = a.cat === 'job' ? C.hi : a.cat === 'study' ? C.cyn : C.grn;
-    btn(x, y, 354, 54, '', () => UI.doActivity(a.id), { dis: !chk.ok });
-    text(`${a.name}  @${LOC_MAP[a.loc].short}`, x + 10, y + 6, chk.ok ? catCol : C.gry, C.blk);
+    btn(x, y, 354, 48, '', () => UI.doActivity(a.id), { dis: !chk.ok });
+    text(`${a.name}  @${LOC_MAP[a.loc].short}`, x + 10, y + 5, chk.ok ? catCol : C.gry, C.blk);
     const stats = Object.entries(a.stats).map(([k, v]) => `+${v}${k.slice(0, 3).toUpperCase()}`).join(' ');
     const line2 = chk.ok
       ? `${a.pay >= 0 ? '+' + a.pay : a.pay}Cr  STR${a.stress >= 0 ? '+' : ''}${a.stress}  ${stats || 'HEALS HP & STRESS'}`
       : `REQUIRES: ${chk.reason}`;
-    text(truncText(line2, 336), x + 10, y + 28, chk.ok ? C.bone : C.red, C.blk);
+    text(truncText(line2, 336), x + 10, y + 26, chk.ok ? C.bone : C.red, C.blk);
   });
 
   btn(24, 454, 140, 36, 'BACK [ESC]', () => UI.setMode('hub'), { col: C.amb });
@@ -864,26 +889,28 @@ function drawMarket(UI) {
   drawTopBar(W);
 
   const tab = UI.mktTab || 'shop';
-  btn(14, 50, 212, 28, `SHOP (${loc.short})`, () => { UI.mktTab = 'shop'; }, { sel: tab === 'shop' });
-  btn(232, 50, 160, 28, 'PACK & EQUIP', () => { UI.mktTab = 'pack'; }, { sel: tab === 'pack' });
-  btn(398, 50, 168, 28, 'HOUSING & DEBT', () => { UI.mktTab = 'home'; }, { sel: tab === 'home' });
+  btn(14, 50, 182, 28, `SHOP (${loc.short})`, () => { UI.mktTab = 'shop'; }, { sel: tab === 'shop' });
+  btn(200, 50, 128, 28, 'PACK & EQUIP', () => { UI.mktTab = 'pack'; }, { sel: tab === 'pack' });
+  btn(332, 50, 150, 28, 'HOUSING & DEBT', () => { UI.mktTab = 'home'; }, { sel: tab === 'home' });
+  btn(486, 50, 124, 28, 'SPEND IT', () => { UI.mktTab = 'spend'; }, { sel: tab === 'spend', col: C.hi });
   btn(614, 50, 140, 28, 'BACK [ESC]', () => UI.setMode('hub'), { col: C.amb });
 
   panel(14, 84, 740, 376, C.pnl, C.fr2);
 
-  if (tab === 'shop') {
+  if (tab === 'spend') drawSpend(UI);
+  else if (tab === 'shop') {
     const shut = GBD.shopState(W, p.loc);
     text(`MERCHANT STOCK AT ${loc.name.toUpperCase()}`, 28, 94, C.hi, C.blk);
     text(`RATIONS: ${W.district.rationSupply}%${W.district.lockdownDays ? '  [LOCKDOWN MARKUP]' : ''}`, 446, 94, C.cyn, C.blk);
     loc.shop.forEach((iid, i) => {
       const it = ITEM_MAP[iid];
       const price = itemPrice(W, iid, p.loc, false);
-      const y = 122 + i * 62;
-      rectF(26, y, 716, 56, C.ink);
-      frameR(26, y, 716, 56, it.illegal ? C.red : C.fr);
-      text(`${it.name}${it.illegal ? ' [CONTRABAND]' : ''}`, 36, y + 6, it.illegal ? C.org : C.hi, C.blk);
-      drawWrapped(it.desc, 36, y + 24, 580, 2, C.bone, C.blk, 15);
-      btn(628, y + 12, 104, 32, shut ? shut : `BUY ${price}Cr`, () => UI.doBuy(iid), { col: C.grn, dis: !!shut || p.credits < price });
+      const rh = loc.shop.length > 5 ? 55 : 62, y = 122 + i * rh;
+      rectF(26, y, 716, rh - 4, C.ink);
+      frameR(26, y, 716, rh - 4, it.illegal ? C.red : C.fr);
+      text(`${it.name}${it.illegal ? ' [CONTRABAND]' : ''}`, 36, y + 1, it.illegal ? C.org : C.hi, C.blk);
+      drawWrapped(it.desc, 36, y + 17, 580, 2, C.bone, C.blk, 15);
+      btn(628, y + 10, 104, 32, shut ? shut : `BUY ${price}Cr`, () => UI.doBuy(iid), { col: C.grn, dis: !!shut || p.credits < price });
     });
   } else if (tab === 'pack') {
     // Equipped slots at top
@@ -1063,9 +1090,10 @@ function drawDistrict(UI) {
     ['RATION SUPPLY',       W.district.rationSupply, C.grn],
     ['POD-ENROLL QUOTA',    W.district.podQuota, C.mag],
     ['RED-CONDUIT RIFT',    W.district.riftLevel, C.cyn],
+    ['RERUN ON THE STREET', W.rerun, C.amb],
   ];
   vitals.forEach(([lbl, v, col], i) => {
-    const y = 320 + i * 30;
+    const y = 318 + i * 26;
     text(`${lbl}: ${v}%`, 28, y, C.bone, C.blk);
     bar(228, y + 4, 126, 10, v / 100, col);
   });
@@ -1074,16 +1102,17 @@ function drawDistrict(UI) {
   panel(378, 50, 376, 404, C.pnl, C.amb);
   const elig = eligibleEndings(W);
   text('LIFE LEGACY & ENDINGS', 392, 60, C.hi, C.blk);
-  text('SEAL WHEN READY', 610, 60, C.grn, C.blk);
+  text('CLICK ONE', 740 - tw('CLICK ONE'), 60, C.grn, C.blk);
 
   ENDINGS.filter(e => e.id !== 'pod_sedated').forEach((e, i) => {
     const y = 82 + i * 46;
     const ok = elig.includes(e.id);
-    rectF(390, y, 352, 42, ok ? C.pnl2 : C.ink);
-    frameR(390, y, 352, 42, ok ? C.grn : C.fr);
+    const on = hit(390, y, 352, 42), mine = W.plan && W.plan.id === e.id, rq = GBM.reqs(W, e.id);
+    rectF(390, y, 352, 42, on ? C.pnl3 : ok || mine ? C.pnl2 : C.ink);
+    frameR(390, y, 352, 42, on ? C.amb : mine ? C.hi : ok ? C.grn : C.fr);
     text(truncText(e.title, 340), 400, y + 4, ok ? hx(e.col) : C.bone, C.blk);
-    text(truncText(e.reqText, ok ? 246 : 332), 400, y + 22, ok ? C.grn : C.dim, C.blk);
-    if (ok) btn(658, y + 8, 78, 26, 'SEAL!', () => UI.triggerEnding(e.id), { col: C.hi, br: C.grn });
+    text(!GBM.planOpen(W, e.id) ? 'Not yours. You have your own.' : mine ? `UNDER WAY: ${GBM.stepInfo(W).text}`.slice(0, 44) : ok ? 'You could start this now.' : `${rq.filter(r => r[1]).length} of ${rq.length} things you need`, 400, y + 22, mine ? C.hi : ok ? C.grn : C.dim, C.blk);
+    addHot(390, y, 352, 42, () => { UI.planSel = e.id; UI.dropAsk = null; UI.setMode('plan'); });
   });
 
   btn(14, 462, 140, 36, 'BACK [ESC]', () => UI.setMode('hub'), { col: C.amb });
@@ -1207,26 +1236,116 @@ function drawCombat(UI) {
 }
 
 // ---- 16. Ending Epilogue Screen ----
+// Three pages: the moment, the epilogue, and where everybody ended up.
 function drawEnding(UI) {
-  const W = UI.W;
-  const e = ENDING_MAP[W.player.endingId] || ENDING_MAP.survivor;
-  drawBG(e.cg || 'bg_title', frame);
-  dither(0, 200, 768, 312, C.ink, 0.78);
+  const W = UI.W, p = W.player;
+  const e = ENDING_MAP[p.endingId] || ENDING_MAP.survivor;
+  const col = hx(e.col);
+  const hasLine = !!p.endLine && e.id !== 'pod_sedated';
+  const pages = [...(hasLine ? ['moment'] : []), 'epilogue', 'fates'];
+  const pg = pages[Math.min(UI.endPage || 0, pages.length - 1)], last = pg === 'fates';
+  const cg = hasLine && p.endCg ? p.endCg : e.cg || 'bg_title';
+  drawBG(pg === 'moment' ? cg : e.cg || cg, frame);
 
-  panel(34, 24, 700, 56, C.pnl, hx(e.col));
-  ctext('GATEBOX: LIFE IN THE UNDERCITY — EPILOGUE', 32, C.dim, C.blk);
-  ctext(`★ ${e.title} ★`, 52, hx(e.col), C.blk);
-
-  panel(34, 224, 700, 206, C.pnl, C.fr2);
-  drawWrapped(e.epilogue, 52, 240, 664, 5, C.bone, C.blk, 22);
-  rectF(50, 356, 668, 1, C.fr);
-  const p = W.player;
-  const lov = p.lover && W.npcs[p.lover] ? W.npcs[p.lover].name : 'None';
-  text(truncText(`${p.name} • ${p.careerTitle} • DAY ${W.day} • CR:${p.credits} • JOBS:${p.completedContracts}`, 664), 52, 368, C.hi, C.blk);
-  text(truncText(`HOME: ${HOUSING_MAP[p.home].name}   PARTNER: ${lov}   STORIES: ${(W.arcsDone || []).length}   AUTHORSHIP: ${p.auth}`, 664), 52, 392, C.cyn, C.blk);
-
+  if (pg === 'moment') {
+    dither(0, 330, 768, 182, C.ink, 0.72);
+    panel(34, 344, 700, 90, C.pnl, col);
+    drawWrapped(p.endLine, 52, 356, 664, 4, C.bone, C.blk, 19);
+  } else {
+    dither(0, 90, 768, 422, C.ink, 0.72);
+    panel(34, 24, 700, 56, C.pnl, col);
+    ctext(last ? 'WHERE EVERYBODY ENDED UP' : 'GATEBOX: LIFE IN THE UNDERCITY — EPILOGUE', 32, C.dim, C.blk);
+    ctext(`★ ${e.title} ★`, 52, col, C.blk);
+  }
+  if (pg === 'epilogue') {
+    panel(34, 214, 700, 220, C.pnl, C.fr2);
+    drawWrapped(e.epilogue, 52, 226, 664, 5, C.bone, C.blk, 21);
+    rectF(50, 336, 668, 1, C.fr);
+    drawWrapped(e.id === 'pod_sedated' ? '' : GBM.coda(W), 52, 342, 664, 2, col, C.blk, 17);
+    const lov = p.lover && W.npcs[p.lover] ? W.npcs[p.lover].name : 'None';
+    text(truncText(`${p.name} • ${p.careerTitle} • DAY ${W.day} • CR:${p.credits} • JOBS:${p.completedContracts}`, 664), 52, 386, C.hi, C.blk);
+    text(truncText(`HOME: ${HOUSING_MAP[p.home].name}   PARTNER: ${lov}   STORIES: ${(W.arcsDone || []).length}   AUTHORSHIP: ${p.auth}`, 664), 52, 408, C.cyn, C.blk);
+  } else if (last) {
+    GBM.fates(W).forEach((f, i) => {
+      const n = W.npcs[f.id], x = 34 + (i % 2) * 354, y = 90 + ((i / 2) | 0) * 116;
+      panel(x, y, 346, 110, C.pnl, hx(n.col));
+      drawPortrait(n.portrait, x + 8, y + 24, { small: true });
+      text(n.name, x + 70, y + 8, hx(n.col), C.blk);
+      drawWrapped(f.text, x + 70, y + 28, 266, 4, C.bone, C.blk, 18);
+    });
+  }
+  if (!last) {
+    btn(562, 444, 172, 44, 'NEXT ►', () => { UI.endPage = (UI.endPage || 0) + 1; }, { col: C.hi, br: C.grn });
+    return;
+  }
   btn(34, 444, 336, 44, '► CONTINUE IN ENDLESS SANDBOX', () => UI.continueEndless(), { col: C.hi, br: C.grn, dis: e.id === 'pod_sedated' });
   btn(398, 444, 336, 44, 'RETURN TO TITLE SCREEN', () => UI.setMode('title'), { col: C.amb });
+}
+
+// ---- One big thing: what it takes, what's next ----
+function drawPlan(UI) {
+  const W = UI.W, p = W.player, id = UI.planSel || 'survivor';
+  const e = ENDING_MAP[id], P = PLANS[id], t = W.plan && W.plan.id === id ? W.plan : null;
+  drawBG(P ? P.cg : 'cg_newyear', frame);
+  dither(0, 42, 768, 470, C.ink, 0.78);
+  drawTopBar(W);
+  panel(14, 50, 740, 404, C.pnl, hx(e.col));
+  text(e.title, 30, 62, hx(e.col), C.blk);
+  if (P) text(P.name, 738 - tw(P.name), 62, C.dim, C.blk);
+  drawWrapped(e.summary, 30, 84, 708, 2, C.bone, C.blk, 18);
+  rectF(28, 126, 712, 1, C.fr);
+  const open = GBM.planOpen(W, id), rq = GBM.reqs(W, id), ok = rq.every(r => r[1]);
+  if (!open) drawWrapped('This one\'s about you, or somebody you already are. Your life has its own ending. Follow your own star.', 30, 140, 700, 3, C.amb, C.blk, 20);
+  else if (!t) {
+    text('FIRST, YOU NEED:', 30, 136, C.amb, C.blk);
+    rq.forEach((r, i) => text(truncText(`${r[1] ? '★' : '•'} ${r[0]}`, 700), 40, 160 + i * 24, r[1] ? C.grn : C.bone, C.blk));
+    drawWrapped(P ? 'Then there are three things to set up in three places, a few days apart, and then one night in three parts. How well you set up, who\'s in your crew, and whether you let Mercy decide all count on the night.' : 'You can\'t fail this one. You just have to be there.', 30, 330, 700, 3, C.cyn, C.blk, 20);
+    btn(30, 408, 260, 36, P ? 'START IT' : 'GO OUT. SEE IT OFF.', () => UI.beginPlan(id), { col: C.hi, br: C.grn, dis: !ok || !!(W.plan && P) });
+    if (W.plan && P) text(`You're already in the middle of ${PLANS[W.plan.id].name}.`, 306, 418, C.dim, C.blk);
+  } else {
+    const inf = GBM.stepInfo(W);
+    P.steps.forEach((st, i) => {
+      const y = 140 + i * 40, done = i < t.step, cur = i === t.step;
+      rectF(30, y, 708, 34, cur ? C.pnl2 : C.ink); frameR(30, y, 708, 34, done ? C.grn : cur ? C.hi : C.fr);
+      text(`${done ? '★' : '•'} ${st.go}`, 42, y + 9, done ? C.grn : cur ? C.hi : C.dim, C.blk);
+      const l = LOC_MAP[st.at].name; text(l, 726 - tw(l), y + 9, C.dim, C.blk);
+    });
+    const fy = 260;
+    rectF(30, fy, 708, 34, inf.final ? C.pnl2 : C.ink); frameR(30, fy, 708, 34, inf.final ? C.hi : C.fr);
+    text('★★★ THE NIGHT', 42, fy + 9, inf.final ? C.hi : C.dim, C.blk);
+    const l = LOC_MAP[P.at].name; text(l, 726 - tw(l), fy + 9, C.dim, C.blk);
+    text(`HOW READY YOU ARE: ${t.pts}/6`, 30, 312, C.amb, C.blk); bar(230, 316, 200, 10, t.pts / 6, C.amb);
+    text(`CREW WITH YOU: ${p.crew.length}/2`, 460, 312, p.crew.length ? C.cyn : C.dim, C.blk);
+    text(inf.text, 30, 340, C.bone, C.blk);
+    const asks = `THE NIGHT LEANS ON: ${GBM.nightAsks(id).map(k => k.toUpperCase()).join(', ')}`; text(asks, 738 - tw(asks), 340, C.cyn, C.blk);
+    drawWrapped('If the night goes wrong you can try again after ten days. It costs you, though.', 30, 366, 700, 2, C.dim, C.blk, 18);
+    btn(30, 408, 300, 36, inf.go, () => UI.doPlanStep(), { col: C.hi, br: C.grn, dis: !inf.ready });
+    btn(580, 408, 158, 36, UI.dropAsk === id ? 'REALLY DROP IT?' : 'LET IT GO', () => UI.dropPlan(), { col: C.red });
+  }
+  btn(14, 462, 140, 36, 'BACK [ESC]', () => UI.setMode('district'), { col: C.amb });
+  text(truncText(UI.toast || '', 580), 168, 472, C.bone, C.blk);
+}
+
+// ---- SPEND: works, comforts, nights out ----
+function drawSpend(UI) {
+  const W = UI.W, p = W.player, sub = UI.spendTab || 'works', city = GBW.cityOf(p.loc);
+  [['works', 'FOR THE DISTRICT'], ['home', 'FOR THE PLACE'], ['night', 'FOR TONIGHT']].forEach(([k, l], i) =>
+    btn(24 + i * 182, 90, 176, 24, l, () => { UI.spendTab = k; }, { sel: sub === k }));
+  text(`${p.credits} Cr`, 742 - tw(`${p.credits} Cr`), 95, C.hi, C.blk);
+  let rows;
+  if (sub === 'works') rows = WORKS.filter(w => GBW.cityOf(w.loc) === city).map(w => ({ n: w.name, d: w.desc, c: w.cost, tag: LOC_MAP[w.loc].short, state: GBM.works(W, w.id) ? 'BUILT' : null, fn: () => UI.buyThing('buyWork', w.id) }));
+  else if (sub === 'home') rows = COMFORTS.map(c => ({ n: c.name, d: c.desc, c: c.cost, state: GBM.comfort(W, c.id) ? 'YOURS' : null, fn: () => UI.buyThing('buyComfort', c.id) }));
+  else rows = NIGHTS.filter(n => (!n.habit || GBM.habit(W)) && (!n.loc || GBW.cityOf(n.loc) === city) && !(n.id === 'cards' && p.lifeId === 'vex')).map(n => ({ n: n.name, d: n.desc, c: GBM.nightCost(W, n), state: GBM.nightOk(W, n), fn: () => UI.buyThing('doNight', n.id) }));
+  rows.forEach((r, i) => {
+    const x = 24 + (i % 2) * 362, y = 120 + ((i / 2) | 0) * 67, done = r.state === 'BUILT' || r.state === 'YOURS' || r.state === 'Done';
+    rectF(x, y, 356, 63, done ? C.pnl2 : C.ink); frameR(x, y, 356, 63, done ? C.grn : C.fr);
+    text(truncText(r.n, 236), x + 8, y + 5, done ? C.grn : C.hi, C.blk);
+    drawWrapped(r.d, x + 8, y + 25, 236, 2, C.bone, C.blk, 17);
+    if (done) text(r.state.toUpperCase(), x + 344 - tw(r.state.toUpperCase()), y + 23, C.grn, C.blk);
+    else btn(x + 252, y + 9, 96, 26, `${r.c} Cr`, r.fn, { col: C.grn, dis: !!r.state || p.credits < r.c });
+    if (r.tag && !done) ctext(r.tag, y + 41, C.dim, C.blk, x + 300);
+    else if (r.state && !done) ctext(r.state, y + 41, C.amb, C.blk, x + 298);
+  });
 }
 
 // ================= GATEBOX 2 SCREENS =================
@@ -1357,24 +1476,60 @@ function drawAfter(UI) {
 }
 
 // ---- FACE AT 1AM ----
+// News, then the week's argument, then he asks you something, then sign-off. Each part is as many screens as it needs.
+function showScreens(S) {
+  const out = [];
+  const add = (kind, h, l) => {
+    let cur = null, y = 0;
+    for (const [sp, t] of l) {
+      const hgt = wrapT(t, 640).length * 18 + 6;
+      if (!cur || y + hgt > 206) { out.push(cur = { kind, h, l: [] }); y = 0; }
+      cur.l.push([sp, t]); y += hgt;
+    }
+  };
+  add('news', 'THE WEEK', S.news);
+  if (S.bit) {
+    add('bit', S.bit.h, S.bit.l);
+    out.push({ kind: 'ask', h: S.bit.h, l: [['face', S.bit.q]] });
+    if (S.ans !== undefined) add('reply', S.bit.h, [['P', S.bit.a[S.ans].t], ...S.bit.a[S.ans].say]);
+  }
+  add('end', 'GOOD NIGHT', S.end);
+  return out;
+}
 function drawShow(UI) {
   const W = UI.W, S = UI.showReplay || W.pendingShow;
+  if (UI.showFor !== S) { UI.showFor = S; UI.showPg = 0; }
+  const scr = showScreens(S), pg = Math.min(UI.showPg || 0, scr.length - 1), s = scr[pg];
   drawBG('cg_broadcast', frame);
   dither(0, 220, 768, 292, C.ink, 0.70);
   drawTopBar(W);
   ditherPanel(250, 50, 268, 30, C.ink, 0.8, C.grn);
   ctext(`FACE AT 1AM  ·  ${shortDate(Object.assign({}, W, { day: S.day }))}`, 58, C.grn, C.blk, 384);
+  const guest = s.kind !== 'news' && s.kind !== 'end' && s.l.map(l => W.npcs[l[0]]).find(n => n && n.id !== 'face');
+  if (guest) drawPortrait(guest.portrait, 560, 46);
   panel(18, 230, 732, 268, C.pnl, C.grn);
-  let y = 242;
-  S.lines.forEach((ln, i) => {
-    if (y > 440) return;
-    const col = i === 0 || i === S.lines.length - 1 ? C.cyn : C.bone;
-    if (i === 0) { text('FACE', 34, y, C.grn, C.blk); y += 18; }
-    y += 18 * drawWrapped(ln, 34, y, 700, 3, col, C.blk, 18) + 6;
-  });
+  text(truncText(s.h, 560), 34, 240, C.hi, C.blk);
+  rectF(32, 258, 704, 1, C.grn);
+  let y = 266;
+  for (const [sp, t] of s.l) {
+    const n = W.npcs[sp], col = sp === 'face' ? C.grn : sp === 'P' ? C.hi : n ? hx(n.col) : C.amb;
+    text(sp === 'P' ? 'YOU' : sp === 'face' ? 'FACE' : n ? n.short.toUpperCase() : 'CALLER', 34, y, col, C.blk);
+    y += 18 * drawWrapped(t, 104, y, 640, 4, sp === 'P' ? C.hi : C.bone, C.blk, 18) + 6;
+  }
+  const next = () => { UI.showPg = pg + 1; gbsfx('tick'); };
+  if (s.kind === 'ask') {
+    S.bit.a.forEach((a, i) => btn(34, 330 + i * 34, 700, 28, `[${i + 1}] ${a.t}${a.fx.cost ? ` (${a.fx.cost} Cr)` : ''}`, () => UI.answerShow(i), {
+      align: 'left', col: S.ans === i ? C.hi : C.bone, dis: !!UI.showReplay || S.ans !== undefined || (a.fx.cost || 0) > W.player.credits,
+    }));
+  }
+  text(`${pg + 1}/${scr.length}`, 34, 472, C.dim, C.blk);
+  if (pg < scr.length - 1) {
+    btn(600, 462, 134, 28, s.kind === 'ask' && S.ans === undefined ? 'JUST LISTEN ►' : 'NEXT ►', next, { col: C.hi });
+    return;
+  }
   const c = S.callin && W.board.find(x => x.id === S.callin);
   if (c && !UI.showReplay) {
-    btn(34, 462, 330, 28, truncText(`TAKE THE CALL-IN: ${c.title} (+${c.pay}Cr)`, 318), () => { UI.takeContract(c.id); UI.closeShow(); }, {
+    btn(90, 462, 330, 28, truncText(`TAKE IT (+${c.pay}Cr): ${c.title}`, 318), () => { UI.takeContract(c.id); UI.closeShow(); }, {
       col: C.grn, dis: W.player.activeContracts.length >= 3,
     });
   }
