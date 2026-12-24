@@ -40,6 +40,17 @@
     return 'Desperate';
   }
 
+  // ---- Difficulty: every number that decides how hard the Pass is (check any change with: node tools/kdpbal.js check=1) ----
+  const BAL = {
+    foe: 1.35, foeHome: 25, foeGrowth: 0.05, foeGuard: 0.2, upset: 0.12, rations: 0.18,        // rival strength (x data + home ground), growth per year, how a raided clan braces, freak bad luck, food per raider
+    foot: 0.45, cmd: 5, magic: 9,                     // what a foot thane, a point of Combat and a point of Signal add to a raid
+    hqBase: 0.30, hqSkill: 0.09, hqPath: 0.24, hqResolve: 2, // heroquests: the true path matters most, two setbacks end it
+    harvest: 1.14, hands: 240, fodder: 0.05, rot: 0.25, // terraces only have room for so many hands; steeds eat; hoards spoil
+    route: 6, caravan: 7, raidOdds: 0.5
+  };
+
+  const foeStart = v => Math.round(v * BAL.foe + BAL.foeHome);
+
   class KdpSim {
     constructor(seed) {
       this.seed = seed || (Date.now() & 0xffffff);
@@ -63,7 +74,9 @@
           inTribe: false,
           feud: false,
           tribute: false,
-          lastActionYear: 0
+          lastActionYear: 0,
+          strength: foeStart(nb.strength),
+          guard: 0
         };
       });
       const sites = {};
@@ -80,7 +93,7 @@
       });
 
       return {
-        version: 1,
+        version: 2,
         seed: this.seed,
         clanName: name || 'Clan Signal-Rib',
         emblem: emblem || '☼',
@@ -403,7 +416,7 @@
       this.state.goods -= cost;
       st.built = true;
       this.state.stats.structuresBuilt++;
-      this.addRes({ fame: 6, clanMood: 4 });
+      this.addRes({ fame: 3, clanMood: 3 });
       this.logSaga(`Constructed ${st.name} inside Signal-Rib Hold (-${cost} Goods).`, 'build');
       return { ok: true, msg: `Constructed ${st.name}!` };
     }
@@ -441,16 +454,16 @@
         const g = clamp(Number(giftGoods) || 15, 10, 40);
         if (s.goods < g) { s.actionsLeft++; return { ok: false, msg: `Need ${g} Goods to send this gift.` }; }
         s.goods -= g;
-        const gain = Math.round(g * 0.65 + diploBonus * 1.4);
+        const gain = Math.round(g * 0.42 + diploBonus * 0.7);
         this.addNeighborMood(neighborId, gain);
         if (g >= 24) this.addFavor(neighborId, 1);
-        this.addRes({ fame: 3 });
+        this.addRes({ fame: 1 });
         msg = `Sent ${g} Goods in ceremonial gifts to ${nb.name} (+${gain} standing${g >= 24 ? ', +1 Favor' : ''}).`;
       } else if (mission === 'caravan') {
         if (nb.mood < -30) {
           msg = `${nb.name} barred their gate to our caravan! Improve relations before trading.`;
         } else {
-          const base = 14 + this.ringBest('trade') * 4 + s.magicAlloc.trade * 3 + (this.hasBuilt('kiln') ? 6 : 0) + (this.hasBuilt('roost') ? 4 : 0);
+          const base = BAL.caravan + this.ringBest('trade') * 3 + s.magicAlloc.trade * 2 + (this.hasBuilt('kiln') ? 6 : 0) + (this.hasBuilt('roost') ? 4 : 0);
           const profit = Math.round(base * tradeMult * (0.85 + this.rand() * 0.35));
           this.addRes({ goods: profit, fame: 2 });
           this.addNeighborMood(neighborId, 5);
@@ -477,16 +490,16 @@
       } else if (mission === 'favor') {
         if (nb.favors <= 0) { s.actionsLeft++; return { ok: false, msg: `${nb.name} does not owe us a Favor.` }; }
         nb.favors--;
-        const gGain = 24, fGain = 35;
+        const gGain = 20, fGain = 45;
         this.addRes({ goods: gGain, food: fGain });
         msg = `Called in our Favor from ${nb.name}: their wagons delivered +${fGain} Food and +${gGain} Goods!`;
       } else if (mission === 'tribute') {
         const ourPow = s.lancers * 2 + s.fame * 0.4 + diploBonus * 3;
-        if (ourPow > nb.strength + 10) {
+        if (ourPow > nb.strength * 1.1 && nb.tributeYear !== s.year) {
           const haul = Math.round(16 + nb.wealth * 0.25);
           this.addRes({ goods: haul, fame: 5, wardragon: 3 });
           this.addNeighborMood(neighborId, -18);
-          nb.tribute = true;
+          nb.tribute = true; nb.tributeYear = s.year;
           msg = `Cowed by our bright lances, ${nb.name} yielded ${haul} Goods in road tribute (-18 standing).`;
         } else {
           this.addNeighborMood(neighborId, -22);
@@ -506,12 +519,27 @@
       return { ok: true, msg };
     }
 
+    // ---- Raid strength, shared by the battle itself and by the estimates both screens show ----
+    hands(pct) { const n = pct / 100 * this.state.people; return n <= BAL.hands ? n : BAL.hands + (n - BAL.hands) * 0.4; } // crowding: past this, extra workers mostly get in the way
+    forage(seasonId) { return seasonId === 'static' || seasonId === 'signal' ? Math.round(this.hands(this.state.work.food) * 0.18) : 0; }
+    foodNeed(seasonId) { const s = this.state; return Math.round(s.people * (seasonId === 'frost' ? 0.24 : 0.16) + s.steeds * BAL.fodder); }
+    lancersReady() { return Math.max(0, this.state.lancers - (this.state.ridden || 0)); }
+    raidOdds(cfg) {
+      const s = this.state, nb = s.neighbors[cfg.targetId], cmd = s.nobles[cfg.commanderId] || this.ringLeaderFor('war');
+      const man = { charge: 1.25, ambush: 1.15, maneuver: 1.08, skirmish: 0.94, parley: 0.7, run: 0.5 }[cfg.maneuver || 'charge'] || 1;
+      const mult = (this.hasBoon('boon_forge') ? 1.25 : 1) * (this.hasBlessing('bl_lances') ? 1.15 : 1) * (this.hasBuilt('railbat') ? 1.1 : 1) * (cfg.maneuver === 'ambush' && this.hasBlessing('bl_static') ? 1.15 : 1);
+      const war = cmd ? (cmd.stats.war || 2) - (cmd.wounded > 0 ? 1 : 0) : 2;
+      const ours = ((cfg.lancers || 0) * 2.4 + (cfg.foot || 0) * BAL.foot + war * BAL.cmd + (cfg.magic || 0) * BAL.magic + s.magicAlloc.war * 4) * man * mult;
+      const kind = { battle: 1.2, cattle: 0.9 }[cfg.kind || 'cattle'] || 1;
+      return { ours, theirs: nb.strength * kind * (1 + (nb.guard || 0)) };
+    }
+
     // ---- Multi-Stage KoDP Raid / Battle Engine ----
     launchRaid(cfg) {
       const nb = this.state.neighbors[cfg.targetId];
       if (!nb) return { ok: false, msg: 'Select a target clan.' };
       const s = this.state;
-      const lancers = clamp(Math.round(cfg.lancers || 0), 0, s.lancers);
+      const lancers = clamp(Math.round(cfg.lancers || 0), 0, this.lancersReady());
       const foot = clamp(Math.round(cfg.foot || 0), 0, Math.floor(s.people * 0.35));
       if (lancers + foot < 10) return { ok: false, msg: 'Send at least 10 riders or foot thanes.' };
       const magic = clamp(Math.round(cfg.magic || 0), 0, Math.min(3, s.magic));
@@ -520,20 +548,20 @@
 
       s.magic -= magic;
       const cmd = s.nobles[cfg.commanderId] || this.ringLeaderFor('war');
-      const cmdWar = cmd ? (cmd.stats.war || 2) : 2;
       const maneuver = cfg.maneuver || 'charge';
       const objective = cfg.objective || 'steeds';
       const kind = cfg.kind || 'cattle';
 
       // Tactical Maneuver & Magic modifiers
-      const manAtk = { charge: 1.25, ambush: 1.18, maneuver: 1.08, skirmish: 0.94, parley: 0.7, run: 0.5 }[maneuver] || 1;
       const manCas = { charge: 1.25, ambush: 0.82, maneuver: 0.9, skirmish: 0.72, parley: 0.4, run: 0.35 }[maneuver] || 1;
-      const boonMult = (this.hasBoon('boon_forge') ? 1.35 : 1) * (this.hasBlessing('bl_lances') ? 1.22 : 1) * (this.hasBuilt('railbat') ? 1.12 : 1);
-      const ambushBonus = (maneuver === 'ambush' && this.hasBlessing('bl_static')) ? 1.2 : 1;
-
-      const ourPower = (lancers * 2.4 + foot * 0.9 + cmdWar * 7 + magic * 12 + s.magicAlloc.war * 4) * manAtk * boonMult * ambushBonus * (0.85 + this.rand() * 0.3);
-      const foeMult = kind === 'battle' ? 1.22 : kind === 'cattle' ? 0.85 : 1.0;
-      const foePower = (nb.strength * foeMult + this.randInt(-8, 12));
+      const odds = this.raidOdds({ targetId: nb.id, kind, lancers, foot, commanderId: cmd && cmd.id, magic, maneuver });
+      const upset = this.rand() < BAL.upset; // a squall, a lame mount, a bad map: no raid is ever certain
+      const ourPower = odds.ours * (0.78 + this.rand() * 0.44) * (upset ? 0.55 : 1);
+      s.food = Math.max(0, s.food - Math.round((lancers + foot) * BAL.rations));
+      const foePower = odds.theirs * (0.88 + this.rand() * 0.24);
+      s.ridden = (s.ridden || 0) + lancers; // tired mounts: these riders neither raid again nor guard the Hold this season
+      nb.guard = Math.min(0.66, (nb.guard || 0) + BAL.foeGuard);
+      Object.values(s.neighbors).forEach(n => { if (n !== nb) n.guard = Math.min(0.66, (n.guard || 0) + 0.03); }); // word travels
 
       const ratio = ourPower / Math.max(15, foePower);
       const win = ratio >= 1.0;
@@ -550,9 +578,11 @@
         phases.push('Banners wheel carefully across the high ground, trading volleys for position.');
       }
 
+      if (upset) phases.push('Then the wind turns. A wall of red dust splits the column in two, and half our riders never find the fight.');
+
       const casMult = (this.hasBlessing('bl_shell') ? 0.75 : 1) * (this.hasBoon('boon_sheet') ? 0.7 : 1) * manCas;
-      const lLoss = clamp(Math.round((win ? (lancers * 0.08) : (lancers * 0.22)) * casMult * (0.7 + this.rand() * 0.6)), 0, Math.max(0, lancers - 1));
-      const pLoss = clamp(Math.round((win ? (foot * 0.06) : (foot * 0.18)) * casMult * (0.7 + this.rand() * 0.6)), 0, foot);
+      const lLoss = clamp(Math.round((win ? (lancers * 0.1) : (lancers * 0.3)) * casMult * (0.7 + this.rand() * 0.6)), 0, Math.max(0, lancers - 1));
+      const pLoss = clamp(Math.round((win ? (foot * 0.07) : (foot * 0.24)) * casMult * (0.7 + this.rand() * 0.6)), 0, foot);
 
       const kindLabel = { cattle: 'Steed Raid', skirmish: 'Salvage Raid', battle: 'Full Battle' }[kind] || 'Raid';
       const pluralL = n => `${n} ${n === 1 ? 'Lancer' : 'Lancers'}`;
@@ -570,14 +600,14 @@
         } else {
           goodsWon = Math.round((12 + ratio * 8) * reclaimMult);
           steedsWon = Math.round(6 + ratio * 4);
-          nb.strength = Math.max(25, nb.strength - 10);
+          nb.strength = Math.max(50, nb.strength - 16);
         }
         fameDelta = kind === 'battle' ? 16 : 9;
         moodDelta = kind === 'battle' ? -28 : -16;
         phases.push(`VICTORY! The defenders of ${nb.name} break and fall back toward their inner walls. We seize +${steedsWon} Chrome Steeds and +${goodsWon} Goods (lost ${pluralL(lLoss)}, ${pLoss} Foot).`);
       } else {
         s.stats.raidsLost++;
-        fameDelta = -6;
+        fameDelta = -9;
         moodDelta = -18;
         if (cmd && this.rand() < 0.35) {
           cmd.wounded = 2;
@@ -592,7 +622,7 @@
         steeds: steedsWon,
         goods: goodsWon,
         fame: fameDelta,
-        clanMood: win ? 6 : -6,
+        clanMood: win ? 5 : -10,
         wardragon: kind === 'battle' ? 6 : 2
       });
       this.addNeighborMood(nb.id, moodDelta);
@@ -638,7 +668,7 @@
           food: rw.food || 0,
           steeds: rw.steeds || 0,
           magic: rw.magic || 0,
-          fame: (rw.fame || 10),
+          fame: Math.round((rw.fame || 10) * 0.6),
           wardragon: rw.wardragon || 0,
           clanMood: 5
         });
@@ -670,7 +700,7 @@
       if (!this.state.knownMyths.includes(cult.mythId)) {
         this.state.knownMyths.push(cult.mythId);
       }
-      this.addRes({ magic: 2, fame: 7, clanMood: 5 });
+      this.addRes({ magic: 2, fame: 4, clanMood: 3 });
       const label = sh.level === 1 ? `Shrine to ${cult.name}` : `Great Temple to ${cult.name}`;
       this.logSaga(`Raised a ${label} (-${cost} Goods, +2 Signal Magic).`, 'myth');
       return { ok: true, msg: `Consecrated ${label}!` };
@@ -689,7 +719,7 @@
       if (!act.ok) return act;
       this.state.goods -= bl.cost;
       sh.blessings.push(blessingId);
-      this.addRes({ magic: 1, fame: 5, clanMood: 4 });
+      this.addRes({ magic: 1, fame: 2, clanMood: 3 });
       this.logSaga(`Sacrificed ${bl.cost} Goods at ${cult.name}'s shrine and gained the blessing "${bl.name}".`, 'myth');
       return { ok: true, msg: `Gained blessing: ${bl.name}!` };
     }
@@ -730,8 +760,8 @@
         mythId,
         heroId,
         stationIdx: 0,
-        resolve: 3, // Heroquester vitality/resolve (0 = cast back into waking world!)
-        maxResolve: 3,
+        resolve: BAL.hqResolve, // Heroquester vitality/resolve (0 = cast back into waking world!)
+        maxResolve: BAL.hqResolve,
         magicSpent: mSpent,
         bonusLoot: { goods: 0, food: 0, steeds: 0, lancers: 0, people: 0, fame: 0, magic: 0, clanMood: 0, wardragon: 0, allMood: 0, neighborMood: {} },
         log: [`${hero.name} steps through the turquoise curtain into Before-Time to walk "${myth.name}" (+${mSpent} Signal Magic).`],
@@ -754,13 +784,13 @@
       const hero = s.nobles[hq.heroId];
 
       const skillVal = hero.stats[choice.skill] || 2;
-      const patronBonus = hero.patron === myth.cult ? 0.10 : 0;
-      const mythPathBonus = choice.style === 'myth' ? 0.12 : 0;
-      const shrineBonus = (s.shrines[myth.cult] ? s.shrines[myth.cult].level : 0) * 0.06;
-      const archiveBonus = this.hasBuilt('archive') ? 0.12 : 0;
-      const magicBonus = (hq.magicSpent + s.magicAlloc.heroquest) * 0.07;
+      const patronBonus = hero.patron === myth.cult ? 0.06 : 0;
+      const mythPathBonus = choice.style === 'myth' ? BAL.hqPath : 0;
+      const shrineBonus = (s.shrines[myth.cult] ? s.shrines[myth.cult].level : 0) * 0.03;
+      const archiveBonus = this.hasBuilt('archive') ? 0.06 : 0;
+      const magicBonus = (hq.magicSpent + s.magicAlloc.heroquest) * 0.025;
 
-      const chance = clamp(0.40 + (skillVal - choice.diff) * 0.14 + patronBonus + mythPathBonus + shrineBonus + archiveBonus + magicBonus, 0.18, 0.96);
+      const chance = clamp(BAL.hqBase + (skillVal - choice.diff) * BAL.hqSkill + patronBonus + mythPathBonus + shrineBonus + archiveBonus + magicBonus, 0.12, 0.92);
       const passed = this.rand() < chance;
 
       let outcomeText = passed ? choice.passText : choice.failText;
@@ -821,7 +851,7 @@
       hq.won = won;
       if (!won) {
         hero.wounded = 3;
-        this.addRes({ fame: -5, clanMood: -6 });
+        this.addRes({ fame: -10, clanMood: -10, magic: -2 });
         hq.log.push(`CAST BACK! Static tears ${hero.name} from Before-Time. They wake battered inside the Shrine (wounded 3 seasons).`);
         this.logSaga(`Heroquest "${myth.name}" failed; ${hero.name} returned wounded from Before-Time.`, 'myth');
         return;
@@ -833,7 +863,7 @@
 
       const b = hq.bonusLoot;
       this.addRes({
-        fame: 24 + b.fame,
+        fame: 16 + b.fame,
         clanMood: 10 + b.clanMood,
         magic: 2 + b.magic,
         goods: b.goods,
@@ -851,7 +881,7 @@
       if (myth.boon.id === 'boon_cathedral') {
         Object.values(s.nobles).forEach(n => { n.wounded = 0; });
       }
-      hq.log.push(`HEROQUEST TRIUMPH! ${hero.name} returns bathed in astral light bearing "${myth.boon.name}" (+24 Fame)!`);
+      hq.log.push(`HEROQUEST TRIUMPH! ${hero.name} returns bathed in astral light bearing "${myth.boon.name}" (+16 Fame)!`);
       this.logSaga(`HEROQUEST COMPLETED: ${hero.name} walked "${myth.name}" and brought back "${myth.boon.name}"!`, 'major');
     }
 
@@ -868,7 +898,7 @@
       const alliedClans = Object.values(s.neighbors).filter(n => n.mood >= 55 || n.inTribe);
       const canFormTribe = !s.tribe.formed && friendlyClans.length >= 3 && s.fame >= 55;
       const tribeCount = s.tribe.formed ? (1 + s.tribe.members.length) : 1;
-      const canClaimCrown = s.tribe.formed && tribeCount >= 4 && s.heroquestsDone.length >= 3 && s.fame >= 145 && s.wardragon < 78;
+      const canClaimCrown = s.tribe.formed && tribeCount >= 4 && s.heroquestsDone.length >= 3 && s.fame >= 250 && s.wardragon < 78;
       return {
         friendlyCount: friendlyClans.length,
         alliedCount: alliedClans.length,
@@ -909,9 +939,9 @@
         s.tribe.formed = true;
         s.tribe.name = tribeName || `${s.clanName.replace(/^Clan\s+/i, '')} Concord`;
         s.tribe.members = joined;
-        this.addRes({ fame: 26, clanMood: 14, magic: 2 });
+        this.addRes({ fame: 18, clanMood: 10, magic: 2 });
         const names = joined.map(id => s.neighbors[id].name).join(', ');
-        const msg = `THE TRIBE IS BORN! At the Canyon Amphitheater, ${names} unite with ${s.clanName} to found the ${s.tribe.name}! Your Chief is acclaimed Tribal Sovereign (+26 Fame)!`;
+        const msg = `THE TRIBE IS BORN! At the Canyon Amphitheater, ${names} unite with ${s.clanName} to found the ${s.tribe.name}! Your Chief is acclaimed Tribal Sovereign (+18 Fame)!`;
         this.logSaga(msg, 'major');
         s.lastReport = { kind: 'moot', title: `TRIBE FORMED: ${s.tribe.name}`, img: 'img/ev_moot.png', text: msg };
         return { ok: true, formed: true, report: s.lastReport };
@@ -933,8 +963,8 @@
       if (!act.ok) return act;
       nb.inTribe = true;
       s.tribe.members.push(nb.id);
-      this.addRes({ fame: 14, clanMood: 6 });
-      const msg = `${nb.name} raises their banner alongside the ${s.tribe.name}! (+14 Fame)`;
+      this.addRes({ fame: 8, clanMood: 4 });
+      const msg = `${nb.name} raises their banner alongside the ${s.tribe.name}! (+8 Fame)`;
       this.logSaga(msg, 'major');
       return { ok: true, msg };
     }
@@ -943,7 +973,7 @@
       const s = this.state;
       const st = this.getKingshipStatus();
       if (!overrideEnding && !st.canClaimCrown) {
-        return { ok: false, msg: 'To claim the Crown of Wardragon Pass: Unite 4+ clans in a Tribe, complete 3+ Heroquests, hold 145+ Fame, and keep Wardragon Hum below 78.' };
+        return { ok: false, msg: 'To claim the Crown of Wardragon Pass: Unite 4+ clans in a Tribe, complete 3+ Heroquests, hold 250+ Fame, and keep Wardragon Hum below 78.' };
       }
       // Determine which of the 3 Victory Endings fits the player's reign!
       let endId = overrideEnding;
@@ -1146,11 +1176,12 @@
 
       // 1. Goods crafted + active trade routes
       const craftMult = (this.hasBlessing('bl_foundry') ? 1.25 : 1) * (this.hasBoon('boon_garden') ? 1.25 : 1);
-      const crafted = Math.round(((s.work.goods / 100) * (s.people * 0.14) + s.magicAlloc.craft * 3 + (this.hasBuilt('kiln') ? 8 : 0)) * craftMult);
+      const hands = pct => this.hands(pct);
+      const crafted = Math.round((hands(s.work.goods) * 0.14 + s.magicAlloc.craft * 3 + (this.hasBuilt('kiln') ? 8 : 0)) * craftMult);
       const routes = Object.values(s.neighbors).filter(n => n.tradeRoute).length;
       const routeMult = (this.hasBlessing('bl_caravan') ? 1.3 : 1) * (this.hasBoon('boon_route') ? 1.5 : 1);
-      const routeGoods = Math.round(routes * 9 * routeMult);
-      const upkeep = Object.values(s.structures).filter(x => x.built).reduce((a, b) => a + b.upkeep, 0);
+      const routeGoods = Math.round(routes * BAL.route * routeMult);
+      const upkeep = Object.values(s.structures).filter(x => x.built).reduce((a, b) => a + b.upkeep, 0) + Math.round(s.lancers / 10);
       const netGoods = crafted + routeGoods - upkeep;
       this.addRes({ goods: netGoods });
       summary.push(`Workshops & ${routes} trade route(s): ${netGoods >= 0 ? '+' : ''}${netGoods} Goods (upkeep -${upkeep}).`);
@@ -1158,26 +1189,28 @@
       // 2. Harvest in Salvage Season (season === 2)
       if (seasonId === 'harvest') {
         const harvMult = (this.hasBuilt('hydro') ? 1.24 : 1) * (this.hasBlessing('bl_yield') ? 1.25 : 1) * (this.hasBoon('boon_garden') ? 1.3 : 1);
-        const harvest = Math.round(((s.work.food / 100) * s.people * 1.15 + s.steeds * 0.45 + s.magicAlloc.harvest * 22) * harvMult * (0.9 + this.rand() * 0.22));
+        const luck = this.rand(), weather = luck < 0.2 ? 0.62 : luck > 0.85 ? 1.2 : 0.88 + this.rand() * 0.2;
+        const harvest = Math.round((hands(s.work.food) * BAL.harvest + s.magicAlloc.harvest * 16) * harvMult * weather);
         this.addRes({ food: harvest });
-        summary.push(`SALVAGE HARVEST: Reaped +${harvest} Food from hydroponic & lichen terraces!`);
+        summary.push(`${luck < 0.2 ? 'BLIGHT YEAR: The terraces gave only' : luck > 0.85 ? 'GOLDEN HARVEST: Reaped' : 'SALVAGE HARVEST: Reaped'} +${harvest} Food from hydroponic & lichen terraces!`);
       } else {
         // Small foraging yield in Static/Signal
-        const forage = seasonId === 'frost' ? 0 : Math.round((s.work.food / 100) * s.people * 0.18);
+        const forage = this.forage(seasonId);
         if (forage > 0) this.addRes({ food: forage });
       }
 
       // 3. Seasonal Food Consumption
-      const eatRate = seasonId === 'frost' ? 0.24 : 0.16;
-      const eaten = Math.round(s.people * eatRate);
+      const eaten = this.foodNeed(seasonId);
       if (s.food >= eaten) {
         s.food -= eaten;
-        summary.push(`Clan consumed ${eaten} Food (${s.food} left).`);
+        summary.push(`Folk and steeds ate ${eaten} Food (${s.food} left).`);
+        const spoil = seasonId === 'frost' ? Math.round(Math.max(0, s.food - s.people * 0.8) * BAL.rot) : 0;
+        if (spoil) { s.food -= spoil; summary.push(`${spoil} Food spoiled in overfull granaries.`); }
       } else {
         const short = eaten - s.food;
         s.food = 0;
         const starved = Math.max(4, Math.round(short * 0.35));
-        this.addRes({ people: -starved, clanMood: -14, fame: -4 });
+        this.addRes({ people: -starved, steeds: -Math.round(s.steeds * 0.12), clanMood: -14, fame: -4 });
         summary.push(`HUNGER! Granaries ran dry — ${starved} folk perished or left the Hold (-14 Mood).`);
         this.logSaga(`Famine struck during ${DATA.SEASONS[s.season].name}: ${starved} folk lost.`, 'bad');
       }
@@ -1198,21 +1231,23 @@
 
       // Occasional hostile neighbor raid check (higher in Signal/Frost if a neighbor is Hostile/Feud!)
       const hostiles = Object.values(s.neighbors).filter(n => n.mood <= -24 && n.id !== 'roost');
-      if (hostiles.length && (seasonId === 'signal' || seasonId === 'frost') && this.rand() < 0.38) {
+      if (hostiles.length && (seasonId === 'signal' || seasonId === 'frost') && this.rand() < BAL.raidOdds) {
         const attacker = hostiles[Math.floor(this.rand() * hostiles.length)];
-        const defense = s.lancers * 2 + (s.work.patrol * 1.4) + (this.hasBuilt('palisade') ? 26 : 0) + (this.hasBuilt('railbat') ? 20 : 0) + (this.getFlag('has_warhounds') ? 14 : 0);
-        if (defense >= attacker.strength) {
+        const defense = this.lancersReady() * 2 + (s.work.patrol * 1.4) + (this.hasBuilt('palisade') ? 34 : 0) + (this.hasBuilt('railbat') ? 26 : 0) + (this.hasBlessing('bl_masonry') ? 15 : 0) + (this.getFlag('has_warhounds') ? 14 : 0);
+        if (defense >= attacker.strength * (0.55 + this.rand() * 0.4)) {
           this.addRes({ fame: 6, steeds: 4, clanMood: 3 });
           const rMsg = `${attacker.name} probed our outer pastures under dusk dust, but our watch patrols and Chrome Lancers cleanly drove them back (+6 Fame, +4 Chrome Steeds)!`;
           summary.push(`DEFENSE: ${rMsg}`);
           this.logSaga(`Repelled a raid from ${attacker.name}.`, 'war');
           s.lastReport = { kind: 'defense', title: `RAID REPELLED — ${attacker.name}`, img: 'img/ev_raid.png', text: rMsg };
         } else {
-          const stolenS = Math.min(s.steeds, this.randInt(6, 14));
-          const stolenG = Math.min(s.goods, this.randInt(6, 14));
-          this.addRes({ steeds: -stolenS, goods: -stolenG, lancers: -2, clanMood: -6 });
-          const rMsg = `Under cover of canyon wind, raiders from ${attacker.name} struck our outer corrals before dawn, making off with ${stolenS} Chrome Steeds and ${stolenG} Goods (2 Lancers fell defending the fence).`;
-          summary.push(`RAIDED! ${attacker.name} struck our pastures (-${stolenS} Steeds, -${stolenG} Goods, -2 Lancers).`);
+          const share = 0.12 + this.rand() * 0.1;
+          const stolenS = Math.min(s.steeds, 5 + Math.round(s.steeds * share));
+          const stolenG = Math.min(s.goods, 5 + Math.round(s.goods * share * 1.5));
+          const burnt = Math.round(s.food * share), slain = this.randInt(3, 9);
+          this.addRes({ steeds: -stolenS, goods: -stolenG, food: -burnt, people: -slain, lancers: -2, clanMood: -8 });
+          const rMsg = `Under cover of canyon wind, raiders from ${attacker.name} struck our outer corrals before dawn, making off with ${stolenS} Chrome Steeds and ${stolenG} Goods and burning ${burnt} Food (${slain} folk and 2 Lancers fell defending the fence).`;
+          summary.push(`RAIDED! ${attacker.name} struck our pastures (-${stolenS} Steeds, -${stolenG} Goods, -${burnt} Food, -${slain} Folk).`);
           this.logSaga(`Raided by ${attacker.name}: lost ${stolenS} Steeds and ${stolenG} Goods.`, 'bad');
           s.lastReport = { kind: 'raid', title: `HOLD RAIDED BY ${attacker.name.toUpperCase()}!`, img: 'img/ev_raid.png', text: rMsg };
         }
@@ -1221,6 +1256,7 @@
       const fromSeasonName = DATA.SEASONS[s.season].name;
       // Advance Season
       s.season++;
+      s.ridden = 0;
       s.seasonEventDone = false;
 
       if (s.season >= 4) {
@@ -1269,6 +1305,15 @@
       const growthRate = 0.035 + (s.clanMood >= 60 ? 0.02 : 0) + (this.hasBuilt('mendwell') ? 0.025 : 0) + (this.hasBoon('boon_cathedral') ? 0.03 : 0);
       const births = s.food > 80 ? Math.max(4, Math.round(s.people * growthRate)) : 0;
       this.addRes({ people: births, fame: s.tribe.formed ? 4 : 1 });
+
+      // The Pass does not stand still: rivals grow, wariness and warmth both fade, and old triumphs stop cheering anyone
+      Object.values(s.neighbors).forEach(n => {
+        const base = DATA.NEIGHBORS.find(x => x.id === n.id);
+        n.strength = Math.min(foeStart(base.strength) * 2, n.strength + Math.round(foeStart(base.strength) * BAL.foeGrowth));
+        n.guard = Math.max(0, (n.guard || 0) - 0.2);
+        if (!n.inTribe && !this.hasBlessing('bl_law')) n.mood += Math.round((base.mood - n.mood) * 0.08);
+      });
+      s.clanMood = Math.round(s.clanMood + (50 - s.clanMood) * 0.15);
 
       // Age advisers gently & check Mysteries magic bonus
       Object.values(s.nobles).forEach(n => { if (!n.dead) n.age++; });
@@ -1324,6 +1369,10 @@
     deserialize(json) {
       const parsed = typeof json === 'string' ? JSON.parse(json) : json;
       if (!parsed || !parsed.clanName || !parsed.ring) throw new Error('Invalid KDP save payload');
+      if (parsed.version < 2) { // sagas begun under the gentler rules: rivals take up their new strength
+        Object.values(parsed.neighbors).forEach(n => { n.strength = foeStart(n.strength); n.guard = 0; });
+        parsed.version = 2;
+      }
       this.state = parsed;
       return this.state;
     }

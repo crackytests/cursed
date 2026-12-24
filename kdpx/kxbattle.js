@@ -40,7 +40,7 @@ async function until(fn, max) { for (let i = 0; i < max && !fn(); i++) { if (hel
 // o: { foe: clan id, win, lancers, foot, lost, phases, sprites }
 async function battle(o) {
   const s = G.sim.state, tot = Math.max(1, o.lancers + o.foot), n = clamp(Math.round(tot / 7), 4, 9), nl = clamp(Math.round(n * o.lancers / tot), o.lancers ? 1 : 0, n);
-  const foe = s.neighbors[o.foe], fn = clamp(Math.round(foe.strength / 9), 4, 9), ours = clamp(Math.round(n * o.lost / tot), o.lost ? 1 : 0, n - 1);
+  const foe = s.neighbors[o.foe], fn = clamp(Math.round(foe.strength / 16), 4, 9), ours = clamp(Math.round(n * o.lost / tot), o.lost ? 1 : 0, n - 1);
   Object.assign(B, { mode: 'march', t: 0, fx: [], win: o.win ? 1 : -1, names: [s.clanName, foe.name] });
   B.us = squad(1, [['lancer', nl], ['foot', n - nl]], ours); B.them = squad(-1, [[o.foe, fn]], o.win ? Math.ceil(fn * .55) : Math.ceil(fn * .15));
   const bar = V.bar; V.bar = 0; bust(null); T = null; bg('field'); music('battle'); sfx('horn'); await wait(20); V.over = drawBattle; V.tick = battleStep;

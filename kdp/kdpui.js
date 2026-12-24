@@ -343,7 +343,7 @@
                     <strong>Kingship Path:</strong>
                     Tribe ${ks.tribeFormed ? `<span style="color:var(--sage);font-weight:700;">✓ ${ks.tribeCount}/4 clans</span>` : `(${ks.friendlyCount}/3 friendly)`} ·
                     Heroquests <strong>${ks.heroquests}/3+</strong> ·
-                    Fame <strong>${ks.fame}/145</strong>
+                    Fame <strong>${ks.fame}/250</strong>
                     ${ks.canClaimCrown ? ' <button class="btn sm primary" id="btn-hold-crown" style="margin-left:6px;">CLAIM CROWN!</button>' : ''}
                   </div>
                   ${s.lastSeasonSummary ? `
@@ -729,7 +729,7 @@
                   <button class="btn gold" data-mis="gift" data-amt="15" ${s.actionsLeft <= 0 || s.goods < 15 ? 'disabled' : ''}>Send Modest Gift (15 Goods → Mood+)</button>
                   <button class="btn gold" data-mis="gift" data-amt="25" ${s.actionsLeft <= 0 || s.goods < 25 ? 'disabled' : ''}>Send Lavish Gift (25 Goods → Mood++ &amp; +1 Favor)</button>
                   <button class="btn" data-mis="route" ${s.actionsLeft <= 0 || nb.tradeRoute || nb.mood < 10 || s.goods < 18 ? 'disabled' : ''}>Establish Permanent Trade Route (18G, Mood 10+)</button>
-                  <button class="btn" data-mis="favor" ${s.actionsLeft <= 0 || nb.favors <= 0 ? 'disabled' : ''}>Call In Favor (${nb.favors} owed → +35 Food, +24 Goods)</button>
+                  <button class="btn" data-mis="favor" ${s.actionsLeft <= 0 || nb.favors <= 0 ? 'disabled' : ''}>Call In Favor (${nb.favors} owed → +45 Food, +20 Goods)</button>
                   <button class="btn" data-mis="ally" ${s.actionsLeft <= 0 || nb.mood < 35 ? 'disabled' : ''}>Swear Beacon Alliance (Friendly 35+ → +10 Fame, +1 Favor)</button>
                   ${s.tribe.formed && !nb.inTribe ? `<button class="btn teal" id="btn-invite-tribe" ${s.actionsLeft <= 0 || nb.mood < 40 ? 'disabled' : ''}>Invite into ${esc(s.tribe.name)} (Mood 40+)</button>` : ''}
                   ${(nb.feud || nb.mood < 0) ? `<button class="btn" data-mis="feud" ${s.actionsLeft <= 0 || s.goods < 22 ? 'disabled' : ''}>Settle Feud / Pay Wergild (22 Goods)</button>` : ''}
@@ -743,7 +743,7 @@
               <div class="panel-body">
                 ${s.tribe.formed ? `
                   <div style="font-size:12.5px;margin-bottom:6px;"><strong>${esc(s.tribe.name)}</strong> unites <strong>${1 + s.tribe.members.length}</strong> clans across Wardragon Pass (4+ needed for Crown)!</div>
-                  <button class="btn primary" style="width:100%;" id="btn-diplo-crown" ${ks.canClaimCrown ? '' : 'disabled'}>${ks.canClaimCrown ? '♛ CONVENE CORONATION MOOT!' : `CROWN: ${ks.tribeCount}/4 CLANS · ${ks.heroquests}/3 HQ · ${ks.fame}/145 FAME`}</button>
+                  <button class="btn primary" style="width:100%;" id="btn-diplo-crown" ${ks.canClaimCrown ? '' : 'disabled'}>${ks.canClaimCrown ? '♛ CONVENE CORONATION MOOT!' : `CROWN: ${ks.tribeCount}/4 CLANS · ${ks.heroquests}/3 HQ · ${ks.fame}/250 FAME`}</button>
                 ` : `
                   <div style="font-size:12px;margin-bottom:8px;">Form a Tribe by uniting 3+ Friendly clans (35+ mood) with 55+ Fame.</div>
                   <button class="btn primary" style="width:100%;" id="btn-call-moot" ${!ks.canFormTribe || s.actionsLeft <= 0 ? 'disabled' : ''}>CONVENE TRIBAL MOOT (1 ACTION)</button>
@@ -788,7 +788,8 @@
     renderWar() {
       const s = this.app.sim.state;
       const wc = this.warCfg;
-      wc.lancers = Math.min(wc.lancers, s.lancers);
+      const rested = this.app.sim.lancersReady();
+      wc.lancers = Math.min(wc.lancers, rested);
       const maxFoot = Math.floor(s.people * 0.35);
       wc.foot = Math.min(wc.foot, maxFoot);
       wc.magic = Math.min(wc.magic, Math.min(3, s.magic));
@@ -796,6 +797,7 @@
       const leaders = this.app.sim.ringNobles();
       if (!leaders.find(n => n.id === wc.commanderId)) wc.commanderId = leaders[0].id;
       const cmd = s.nobles[wc.commanderId];
+      const odds = this.app.sim.raidOdds(wc);
 
       const el = $('view-war');
       el.innerHTML = `
@@ -819,7 +821,7 @@
                 </div>
 
                 <label style="font-weight:700;font-family:var(--serif);">3. Commit Forces &amp; Signal Magic</label>
-                <div class="slider-row"><span>Chrome Lancers</span><input type="range" min="0" max="${s.lancers}" value="${wc.lancers}" id="sl-war-l"><span class="val">${wc.lancers}/${s.lancers}</span></div>
+                <div class="slider-row"><span>Chrome Lancers</span><input type="range" min="0" max="${rested}" value="${wc.lancers}" id="sl-war-l"><span class="val">${wc.lancers}/${rested} rested</span></div>
                 <div class="slider-row"><span>Foot Thanes</span><input type="range" min="0" max="${maxFoot}" value="${wc.foot}" id="sl-war-f"><span class="val">${wc.foot}/${maxFoot}</span></div>
                 <div class="slider-row"><span>Signal Magic</span><input type="range" min="0" max="${Math.min(3, s.magic)}" value="${wc.magic}" id="sl-war-m"><span class="val">${wc.magic}</span></div>
 
@@ -854,10 +856,10 @@
                 <div style="display:flex;gap:10px;align-items:center;background:var(--parchment-2);border:1.5px solid var(--ink);padding:8px;">
                   <img src="${cmd.img}" alt="${esc(cmd.name)}" style="width:54px;height:54px;border:2px solid var(--ink);object-fit:cover;">
                   <div style="font-size:12px;">
-                    <strong>Target: ${esc(target.name)}</strong> (Est. Strength ${target.strength})<br>
+                    <strong>Target: ${esc(target.name)}</strong> (Est. Strength ${Math.round(odds.theirs)}${target.guard > 0.1 ? ', ON GUARD' : ''})<br>
                     <strong>Committed:</strong> ${wc.lancers} Lancers + ${wc.foot} Foot + ${wc.magic} Signal ·
-                    <strong style="color:var(--cerulean);">Est. Power: ${Math.round(wc.lancers * 2.4 + wc.foot * 0.9 + (cmd.stats.war || 2) * 7 + wc.magic * 12)}</strong><br>
-                    <span style="color:var(--ink-soft);">Tip: Leave enough Lancers at home to guard ${esc(s.clanName)} against rival raids during Signal &amp; Frost.</span>
+                    <strong style="color:var(--cerulean);">Est. Power: ${Math.round(odds.ours)}</strong><br>
+                    <span style="color:var(--ink-soft);">Tip: Lancers who ride out cannot raid again or guard the Hold this season. Leave enough at home to protect ${esc(s.clanName)} against rival raids during Signal &amp; Frost.</span>
                   </div>
                 </div>
               </div>
@@ -1096,9 +1098,9 @@
                 <strong>${ks.heroquests} / 3+</strong>
               </div>
 
-              <div class="struct-item ${ks.fame >= 145 ? 'built' : ''}" style="margin-bottom:8px;">
-                <div><div class="st-name">3. Renown Across the Mesas</div><div class="st-fx">Earn 145+ Fame through treaties, feasts, expeditions, Heroquests, or valor.</div></div>
-                <strong>${ks.fame} / 145</strong>
+              <div class="struct-item ${ks.fame >= 250 ? 'built' : ''}" style="margin-bottom:8px;">
+                <div><div class="st-name">3. Renown Across the Mesas</div><div class="st-fx">Earn 250+ Fame through treaties, feasts, expeditions, Heroquests, or valor.</div></div>
+                <strong>${ks.fame} / 250</strong>
               </div>
 
               <div class="struct-item ${ks.wardragon < 78 ? 'built' : ''}" style="margin-bottom:12px;">
@@ -1251,7 +1253,7 @@
                   ${st.choices.map((c, idx) => `
                     <button class="choice-btn" data-hqchoice="${idx}">
                       <div class="cl">${esc(c.label)}</div>
-                      <div class="ch">Test: ${c.skill.toUpperCase()} (Diff ${c.diff}) · ${c.style.toUpperCase()}</div>
+                      <div class="ch">Test: ${c.skill.toUpperCase()} (Diff ${c.diff})</div>
                     </button>
                   `).join('')}
                 ` : `
@@ -1580,7 +1582,8 @@
             <p><strong>Turn Rhythm:</strong> Each Year turns through four active seasons (<em>Static, Signal, Salvage, Glass-Frost</em>) with <strong>2 Clan Actions</strong> per season plus an interactive Council Event, followed by <strong>Dead-Air Season</strong> (Sacred Time) where you allocate annual Signal Magic.</p>
             <p><strong>Listen to Your 7-Seat Clan Ring:</strong> On every Council Event, click your seven Advisers' portraits! The gold star (★) highlights the Ring's highest specialist for that dilemma, and each adviser speaks from their own Patron cult and post-War worldview.</p>
             <p><strong>Heroquests (1 per Year):</strong> Build Shrines or explore ruins to learn Before-Time Myths, read their lore in <strong>[7] SAGA &rarr; MYTH LIBRARY</strong> for clues, then send a matching Noble into Before-Time in <strong>[6] SHRINES &amp; HEROQUESTS</strong> to win permanent Mythic Boons!</p>
-            <p><strong>Winning the Crown:</strong> Unite <strong>4+ clans</strong> into a Tribe via Tribal Moot, complete <strong>3+ Heroquests</strong>, earn <strong>145+ Fame</strong>, and keep the sleeping <strong>Wardragon Hum</strong> below 78 — then claim the Crown of Wardragon Pass to unlock one of 3 distinct Sovereign Endings!</p>
+            <p><strong>Hard Years:</strong> Folk and steeds eat every season, some harvests fail, and overfull granaries spoil in Frost. Rivals grow stronger each year, raided clans stay on guard, and <strong>two setbacks</strong> end a Heroquest. Read the myth before you walk it.</p>
+            <p><strong>Winning the Crown:</strong> Unite <strong>4+ clans</strong> into a Tribe via Tribal Moot, complete <strong>3+ Heroquests</strong>, earn <strong>250+ Fame</strong>, and keep the sleeping <strong>Wardragon Hum</strong> below 78 — then claim the Crown of Wardragon Pass to unlock one of 3 distinct Sovereign Endings!</p>
             <p style="font-size:12px;color:var(--ink-soft);"><strong>Hotkeys:</strong> Keys <code>1–7</code> switch governance screens · <code>Esc</code> closes utility dialogs · Fully playable offline over <code>file://</code>.</p>
           </div>
         </div>

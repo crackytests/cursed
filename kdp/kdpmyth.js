@@ -695,6 +695,13 @@
     }
   };
 
+  // The true answer used to be first at every station, and signed. Now it moves around, and only the story tells you which it is.
+  const TURN = ['1020', '2101', '0211', '1100', '2010', '0201']; // how far each station's answers are turned round
+  Object.values(HEROQUESTS).forEach((m, k) => m.stations.forEach((st, i) => {
+    st.choices.forEach(c => { c.label = c.label.replace(/ \((Mythic Path|Improvise)\)/, ''); });
+    for (let n = TURN[k][i] % st.choices.length; n > 0; n--) st.choices.push(st.choices.shift());
+  }));
+
   const MYTH_ORDER = ['hq_door', 'hq_sheet', 'hq_garden', 'hq_cathedral', 'hq_forge', 'hq_route'];
 
   const KDP_MYTH = { HEROQUESTS, MYTH_ORDER };

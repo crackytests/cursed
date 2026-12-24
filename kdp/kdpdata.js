@@ -308,7 +308,7 @@
     {
       id: 'roost', name: 'Courier Roost', region: 'High Mesa Waystation',
       x: 642, y: 248, patron: 'courier', color: '#c49635', banner: '✦',
-      strength: 36, wealth: 74, mood: 36, favors: 1,
+      strength: 50, wealth: 74, mood: 36, favors: 1,
       traits: ['Neutral', 'Mercantile', 'Swift'],
       desc: 'Little green couriers and foil-winged flyers swearing by the First Route. They refuse blood feuds, carry mail across hostile borders, and make invaluable allies.'
     },

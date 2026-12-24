@@ -44,10 +44,13 @@ const SPOTS = [
   { x: 377, y: 122, t: 'SIGNAL BEACON', go: shrines, info: () => 'Shrines, blessings and the old myths. Walk one, once a year, and bring its power home.' },
   { x: 517, y: 252, t: 'SCRIPTORIUM', go: library, info: () => 'The clan saga, the myth library, and how far you are from the crown.' },
   { x: 695, y: 226, t: 'THE GATE', go: passMap, info: () => 'The Pass. Envoys, caravans, treaties and expeditions all leave from here.' },
-  { x: 631, y: 344, t: 'CHROME CORRALS', go: corrals, info: s => `${s.lancers} lancers and ${s.steeds} steeds. Plan a raid, or outfit more riders.` },
+  { x: 631, y: 344, t: 'CHROME CORRALS', go: corrals, info: s => `${s.lancers} lancers${s.ridden ? ` (${G.sim.lancersReady()} rested)` : ''} and ${s.steeds} steeds. Plan a raid, or outfit more riders.` },
   { x: 318, y: 330, t: 'WORKSHOPS', go: works, info: () => 'Raise new buildings for the hold. Each one takes an action and a pile of Goods.' },
-  { x: 74, y: 246, t: 'TERRACES', go: labour, info: () => 'Decide who farms, who salvages, who keeps watch. Changing the work is free.' },
+  { x: 74, y: 246, t: 'TERRACES', go: labour, info: s => larder(s) + ' Decide who farms, who salvages, who keeps watch. Changing the work is free.' },
   { x: 690, y: 464, t: 'END' }];
+// food left after eating through to the next harvest, at today's numbers
+const larder = s => { let need = 0; for (let i = s.season; i !== 2 && i < 8; i = (i + 1) % 4) need += G.sim.foodNeed(DATA.SEASONS[i].id) - G.sim.forage(DATA.SEASONS[i].id);
+  return s.season === 2 ? 'The harvest comes in this season.' : s.food >= need ? `We hold ${s.food} Food. It should last to the harvest.` : `We hold ${s.food} Food and need ${need} before the harvest. We will go hungry.`; };
 const seasonBg = () => { const id = DATA.SEASONS[S().season].id; bg('hold_' + id, { weather: id }); };
 async function hold() {
   const s = S(), seas = DATA.SEASONS[s.season]; bust(null); V.low = 1; seasonBg(); music(seas.id === 'frost' ? 'frost' : 'hold');
@@ -70,7 +73,7 @@ async function hello() {
   const s = S(), c = s.ring[0]; V.low = 0;
   await say(`Chief of ${s.clanName}. The beacon is lit and the ribs are quiet. Here is how we live now.`, c);
   await say('Each season gives you two actions. Then the council meets, the season turns, and in the fifth season, Dead-Air, we share out our Signal for the year.', c);
-  await say('To wear the crown of the Pass: a tribe of four clans, three myths walked, a hundred and forty-five Fame. And let that thing in the northern Trench go on sleeping.', c);
+  await say('To wear the crown of the Pass: a tribe of four clans, three myths walked, two hundred and fifty Fame. And let that thing in the northern Trench go on sleeping.', c);
   bust(null); V.low = 1; }
 async function endSeason() {
   const s = S(), sim = G.sim; if (s.seasonEventDone && s.actionsLeft > 0) { V.low = 1; hint(`You still have ${s.actionsLeft} action${s.actionsLeft > 1 ? 's' : ''} this season.`); if (!(await yes('END THE SEASON', 'NOT YET'))) return; }
@@ -93,8 +96,9 @@ async function folio(writing) {
 async function guide() { V.low = 0;
   for (const t of ['A year has four working seasons and one sacred one. You get two actions in each working season: build, trade, raid, explore, treat with a clan, honour a shrine, or walk a myth.',
     'Every season the council meets over some new trouble. Look left and right to hear all seven of your ring. The gold star marks whoever knows the subject best. They do not always agree, and the expert is not always right.',
-    'Myths have an old, true way of being walked. The library in the Scriptorium tells you how each story goes. Choose what the story chose. You may walk one a year, and each gives a lasting power.',
-    'For the crown: found a tribe and bring it to four clans, walk three myths, reach 145 Fame, and keep the Wardragon\'s hum under 78.']) await say(t); }
+    'Myths have an old, true way of being walked, and guessing rarely finds it. The library in the Scriptorium tells you how each story goes. Choose what the story chose. You may walk one a year, and each gives a lasting power.',
+    'For the crown: found a tribe and bring it to four clans, walk three myths, reach 250 Fame, and keep the Wardragon\'s hum under 78.',
+    'The Pass will not wait for you. Folk and steeds eat every season, some harvests fail, and hoards rot in Frost. Rivals grow stronger each year, and a clan you have raided will be ready next time.']) await say(t); }
 
 // ---------- terraces, workshops, corrals ----------
 async function labour() {
@@ -111,20 +115,20 @@ const KINDS = [['cattle', 'STEED RAID', 'Quick and light. The defenders are at t
 const MOVES = [['charge', 'CHARGE', 'Hits hardest and bleeds hardest.'], ['ambush', 'AMBUSH', 'Strong, and it spares your riders.'], ['maneuver', 'MANEUVER', 'Steady: a little stronger, a little safer.'], ['skirmish', 'SKIRMISH', 'Few losses, but a softer blow.'], ['parley', 'PROBE', 'Mostly talk. Hardly anyone dies, and you will probably lose.']];
 const AIMS = [['steeds', 'THEIR STEEDS', 'Drive the herd home.'], ['goods', 'THEIR GOODS', 'Empty the stores. (A steed raid always goes for the herd.)'], ['casualties', 'THEIR STRENGTH', 'Break their fighters, so they are weaker from now on.']];
 async function planRaid(target) {
-  const s = S(), ids = Object.keys(s.neighbors), lead = G.sim.ringNobles().slice().sort((a, b) => b.stats.war - a.stats.war), maxF = Math.floor(s.people * .35), maxM = Math.min(3, s.magic);
-  const c = { t: Math.max(0, ids.indexOf(target || ids.slice().sort((a, b) => s.neighbors[a].mood - s.neighbors[b].mood)[0])), k: 0, m: 1, o: 0, c: 0, l: Math.min(s.lancers, Math.max(10, Math.round(s.lancers * .7))), f: Math.min(maxF, 24), g: 0 };
+  const s = S(), rested = G.sim.lancersReady(), ids = Object.keys(s.neighbors), lead = G.sim.ringNobles().slice().sort((a, b) => b.stats.war - a.stats.war), maxF = Math.floor(s.people * .35), maxM = Math.min(3, s.magic);
+  const c = { t: Math.max(0, ids.indexOf(target || ids.slice().sort((a, b) => s.neighbors[a].mood - s.neighbors[b].mood)[0])), k: 0, m: 1, o: 0, c: 0, l: Math.min(rested, Math.max(10, Math.round(rested * .7))), f: Math.floor(s.people * .2), g: 0 };
   const cyc = (k, L) => d => { c[k] = (c[k] + d + L.length) % L.length; }, num = (k, hi, by) => d => { c[k] = clamp(c[k] + d * by, 0, hi); };
-  const foe = () => s.neighbors[ids[c.t]], force = () => c.l * 2.4 + c.f * .9 + lead[c.c].stats.war * 7 + c.g * 12;
+  const foe = () => s.neighbors[ids[c.t]], plan = () => ({ targetId: ids[c.t], kind: KINDS[c.k][0], lancers: c.l, foot: c.f, commanderId: lead[c.c].id, magic: c.g, maneuver: MOVES[c.m][0], objective: AIMS[c.o][0] });
   bg('field'); bust(lead[0].id);
   for (;;) { const i = await menu([
     { t: 'AGAINST', get: () => foe().name, step: cyc('t', ids), info: () => `${foe().name}: ${moodOf(foe())}, strength ${foe().strength}. ${foe().desc}` },
     { t: 'KIND', get: () => KINDS[c.k][1], step: cyc('k', KINDS), info: () => KINDS[c.k][2] }, { t: 'CAPTAIN', get: () => lead[c.c].name, step: d => { cyc('c', lead)(d); bust(lead[c.c].id); }, info: () => `${lead[c.c].name}, ${lead[c.c].role}. Combat ${lead[c.c].stats.war} of 5. "${lead[c.c].motto}"` },
-    { t: 'LANCERS', get: () => c.l, bar: () => c.l / Math.max(1, s.lancers), step: num('l', s.lancers, 2), info: () => `${c.l} of ${s.lancers}. Whoever you leave behind guards the hold.` }, { t: 'FOOT', get: () => c.f, bar: () => c.f / maxF, step: num('f', maxF, 4), info: () => `${c.f} of ${maxF} who can be spared from the terraces.` },
+    { t: 'LANCERS', get: () => c.l, bar: () => c.l / Math.max(1, rested), step: num('l', rested, 2), info: () => `${c.l} of ${rested} rested lancers. Whoever rides cannot guard the hold this season.` }, { t: 'FOOT', get: () => c.f, bar: () => c.f / maxF, step: num('f', maxF, 4), info: () => `${c.f} of ${maxF} who can be spared from the terraces.` },
     { t: 'SIGNAL', get: () => c.g, step: num('g', maxM, 1), info: () => `Burn Signal for luck and terror. You hold ${s.magic}.` }, { t: 'OPENING', get: () => MOVES[c.m][1], step: cyc('m', MOVES), info: () => MOVES[c.m][2] }, { t: 'TAKE', get: () => AIMS[c.o][1], step: cyc('o', AIMS), info: () => AIMS[c.o][2] },
-    { t: 'SOUND THE HORNS', r: '', col: C.gold, info: () => { const q = force() / (foe().strength * [.85, 1, 1.22][c.k]); return `Our force: about ${Math.round(force())}. Theirs: about ${Math.round(foe().strength * [.85, 1, 1.22][c.k])}. ${q > 1.35 ? 'Your captain likes these odds.' : q > .95 ? 'It could go either way.' : 'Your captain is very quiet.'}`; } }], { cap: 'THE RAID', w: 452, y: 50 });
+    { t: 'SOUND THE HORNS', r: '', col: C.gold, info: () => { const o = G.sim.raidOdds(plan()), q = o.ours / o.theirs; return `Our force: about ${Math.round(o.ours)}. Theirs: about ${Math.round(o.theirs)}${foe().guard > .1 ? ', and they are on guard' : ''}. ${q > 1.35 ? 'Your captain likes these odds.' : q > .95 ? 'It could go either way.' : 'Your captain is very quiet.'}`; } }], { cap: 'THE RAID', w: 452, y: 50 });
     if (i < 0) { bust(null); seasonBg(); return; }
     if (c.l + c.f < 10) { sfx('bad'); toast('Send at least ten.', 1); continue; }
-    const cfg = { targetId: ids[c.t], kind: KINDS[c.k][0], lancers: c.l, foot: c.f, commanderId: lead[c.c].id, magic: c.g, maneuver: MOVES[c.m][0], objective: AIMS[c.o][0] };
+    const cfg = plan();
     act(() => G.sim.launchRaid(cfg), { report: { cfg } }); return; }
 }
 
@@ -169,7 +173,7 @@ async function clanMenu(n, left) {
     [{ t: 'SEND A CARAVAN', r: '+GOODS', info: 'Trade for a season. Profit depends on your best bargainer.', ...gate() }, send('caravan', 0, 'ev_trade')],
     [{ t: 'MODEST GIFT', r: '15 GOODS', info: 'A polite present. They will like us somewhat better.', ...gate(poor(15)) }, send('gift', 15)], [{ t: 'LAVISH GIFT', r: '25 GOODS', info: 'They will like us a good deal better, and owe us a favour.', ...gate(poor(25)) }, send('gift', 25, 'ev_feast')],
     !n.tradeRoute && [{ t: 'OPEN A TRADE ROUTE', r: '18 GOODS', info: 'Goods every season from now on. They must be at 10 or better.', ...gate([n.mood < 10, `They are at ${n.mood}. They will sign at 10.`], poor(18)) }, send('route', 0, 'ev_trade')],
-    [{ t: 'CALL IN A FAVOUR', r: String(n.favors), info: 'They send 35 Food and 24 Goods, and the debt is paid.', ...gate([n.favors <= 0, 'They owe us nothing.']) }, send('favor', 0, 'ev_harvest')],
+    [{ t: 'CALL IN A FAVOUR', r: String(n.favors), info: 'They send 45 Food and 20 Goods, and the debt is paid.', ...gate([n.favors <= 0, 'They owe us nothing.']) }, send('favor', 0, 'ev_harvest')],
     [{ t: 'SWEAR ALLIANCE', info: 'Fame, a favour, and a firm friend. They must be Friendly (35).', ...gate([n.mood < 35, `They are at ${n.mood}. They will swear at 35.`]) }, send('ally')],
     s.tribe.formed && !n.inTribe && [{ t: 'INVITE TO THE TRIBE', col: C.gold, info: `Bring them into the ${s.tribe.name}. They must be at 40.`, ...gate([n.mood < 40, `They are at ${n.mood}. They will join at 40.`]) }, () => act(() => G.sim.inviteToTribe(n.id))],
     (n.feud || n.mood < 0) && [{ t: 'SETTLE THE FEUD', r: '22 GOODS', info: 'Pay for the dead and close the matter.', ...gate(poor(22)) }, send('feud')],
@@ -184,7 +188,7 @@ async function ring() {
   while (!pend()) { const s = S(), k = G.sim.getKingshipStatus(); bg('council'); music('council'); bust(null); V.over = null;
     const i = await menu([{ t: 'THE RING OF SEVEN', info: 'See who sits, change who sits, or name another chief. Free.' },
       s.tribe.formed ? { t: 'THE ' + s.tribe.name.toUpperCase(), r: `${k.tribeCount} CLANS`, info: `${s.tribe.members.map(id => s.neighbors[id].name).join(', ')}. Invite more from the map.`, dis: 1, why: 'The tribe is already founded.' } : { t: 'CALL A TRIBAL MOOT', info: `Found a tribe. You need three Friendly clans (you have ${k.friendlyCount}) and 55 Fame (you have ${s.fame}).`, ...gate([!k.canFormTribe, `Friendly clans: ${k.friendlyCount} of 3. Fame: ${s.fame} of 55.`]) },
-      { t: 'CLAIM THE CROWN', col: C.gold, info: `Tribe ${k.tribeFormed ? k.tribeCount : 0} of 4 clans. Myths ${k.heroquests} of 3. Fame ${k.fame} of 145. Wardragon hum ${k.wardragon}, must be under 78.`, dis: !k.canClaimCrown, why: 'Not yet, Chief. The Scriptorium keeps the count.' }], { cap: 'COUNCIL HALL', w: 390 });
+      { t: 'CLAIM THE CROWN', col: C.gold, info: `Tribe ${k.tribeFormed ? k.tribeCount : 0} of 4 clans. Myths ${k.heroquests} of 3. Fame ${k.fame} of 250. Wardragon hum ${k.wardragon}, must be under 78.`, dis: !k.canClaimCrown, why: 'Not yet, Chief. The Scriptorium keeps the count.' }], { cap: 'COUNCIL HALL', w: 390 });
     if (i < 0) return; if (i === 0) await seats(); if (i === 1) act(() => G.sim.callTribalMoot()); if (i === 2 && await yes('TAKE THE CROWN', 'WAIT')) { G.sim.claimCrown(); save(); } } }
 async function seats() {
   let at = 0; for (;;) { const s = S(), L = s.ring.map(id => s.nobles[id]); let cur = L[at] || L[0]; const show = A => { V.over = () => stats(cur, 292, 54); return i => { cur = A[i]; bust(cur.id); }; };
@@ -231,7 +235,7 @@ async function chooseMyth() {
     if (i < 0) return; const m = L[i], fit = n => n.stats[m.primarySkill] * 2 + n.stats[m.secondarySkill] + (n.patron === m.cult ? 1.5 : 0), H = Object.values(s.nobles).filter(n => !n.dead && !n.wounded).sort((a, b) => fit(b) - fit(a)); if (!H.length) { toast('Everyone is hurt.', 1); continue; }
     let h = 0, g = Math.min(2, s.magic); bust(H[0].id);
     for (;;) { const j = await menu([{ t: 'READ THE STORY', info: 'Do this first. The story tells you how it is meant to go.' }, { t: 'WHO WALKS', get: () => H[h].name, step: d => { h = (h + d + H.length) % H.length; bust(H[h].id); }, info: () => `${SK[m.primarySkill]} ${H[h].stats[m.primarySkill]}, ${SK[m.secondarySkill]} ${H[h].stats[m.secondarySkill]}. ${H[h].patron === m.cult ? 'This is their own god\'s story.' : H[h].role + '.'}` }, { t: 'SIGNAL', get: () => g, step: d => { g = clamp(g + d, 0, Math.min(5, s.magic)); }, info: () => `Every point steadies the walker. You hold ${s.magic}.` },
-        { t: 'STEP THROUGH', col: C.gold, info: 'Three setbacks and they are thrown out, wounded.', ...gate([s.heroquestsDone.includes(m.id), 'That power is already ours.'], [s.lastHqYear === s.year, 'One walk a year. Wait for Dead-Air.']) }], { cap: 'PREPARE', w: 420 });
+        { t: 'STEP THROUGH', col: C.gold, info: 'Two setbacks and they are thrown out, wounded.', ...gate([s.heroquestsDone.includes(m.id), 'That power is already ours.'], [s.lastHqYear === s.year, 'One walk a year. Wait for Dead-Air.']) }], { cap: 'PREPARE', w: 420 });
       if (j < 0) { bust(null); break; } if (j === 0) { bust(null); for (const p of m.loreText) await say(p); bust(H[h].id); } if (j === 3) { act(() => { const r = G.sim.startHeroquest(m.id, H[h].id, g); return { ...r, msg: r.msg || 'The curtain opens.' }; }); V.toast = null; return; } } } }
 async function heroquest() {
   const s = S(), q = s.activeHQ, m = MYTH[q.mythId], hero = s.nobles[q.heroId]; bg(m.id, { wave: 2.5 }); music('myth'); V.chips = null; bust(null);
@@ -239,7 +243,7 @@ async function heroquest() {
   if (q.stationIdx === 0 && !q.pendingOutcome && !q.finished) { post.flash = .8; sfx('astral'); await card('THE BEFORE-TIME', fitF(m.name, 720, 'L')); }
   while (!q.finished || q.pendingOutcome) {
     if (!q.pendingOutcome) { const st = m.stations[q.stationIdx]; bust(null); await card(`STATION ${q.stationIdx + 1} OF ${m.stations.length}`, fitF(st.title.replace(/^Station \w+ — /, ''), 720, 'L')); await say(st.prompt); bust(hero.id);
-      const i = await menu(st.choices.map(c => ({ t: plain(c.label), info: `${SK[c.skill]}. ${hero.name} has ${hero.stats[c.skill]}; this asks for ${c.diff}. ${{ myth: 'It sounds like something you have heard before.', bold: 'Bold.', improvise: 'Nobody has ever done it this way.', pragmatic: 'Sensible.' }[c.style] || ''}` })), { w: 440, y: 88, num: 1, nob: 1 });
+      const i = await menu(st.choices.map(c => ({ t: plain(c.label), info: `${SK[c.skill]}. ${hero.name} has ${hero.stats[c.skill]}; this asks for ${c.diff}. What did the story do?` })), { w: 440, y: 88, num: 1, nob: 1 });
       const r = G.sim.resolveHeroquestChoice(i); save(); post.flash = r.passed ? .7 : 0; if (!r.passed) { post.shake = 5; post.tint = hex('#ff3322'); } sfx(r.passed ? 'astral' : 'lose'); await wait(16); post.shake = 0; post.tint = 0; }
     const o = q.pendingOutcome; V.chips = o.bonusChips.map(t => ({ text: t, good: o.passed })); V.chipT = 0; V.over = null; await say(o.text); V.chips = null; V.over = lamps; G.sim.advanceHeroquest(); }
   V.over = null; bust(hero.id); if (q.won) { music(null); sfx('win'); post.flash = 1; await card(m.name.toUpperCase().length > 40 ? 'THE MYTH IS WALKED' : m.name.toUpperCase(), m.boon.name.toUpperCase(), txw(m.boon.name.toUpperCase(), 'L') < 370); await say(`${hero.name} comes home with ${m.boon.name}. ${m.boon.desc}`); }
@@ -250,7 +254,7 @@ async function heroquest() {
 async function library() {
   while (!pend()) { const s = S(), k = G.sim.getKingshipStatus(); bust(null); bg('ev_spooky'); V.over = null; const i = await menu([{ t: 'THE ROAD TO THE CROWN', info: 'What the Pass asks of its king.' }, { t: 'THE CLAN SAGA', info: 'Everything that has happened, newest first.' }, { t: 'THE MYTH LIBRARY', info: 'Read the old stories before you try to walk them.' }, { t: 'POWERS WE HOLD', r: String(s.boons.length), info: 'What the myths have given us.', dis: !s.boons.length, why: 'None yet. Walk a myth.' }], { cap: 'SCRIPTORIUM', w: 400 });
     if (i < 0) return;
-    if (i === 0) { const R = [['A TRIBE OF FOUR CLANS', k.tribeFormed ? k.tribeCount : 0, 4], ['THREE MYTHS WALKED', k.heroquests, 3], ['145 FAME', k.fame, 145]], hum = k.wardragon;
+    if (i === 0) { const R = [['A TRIBE OF FOUR CLANS', k.tribeFormed ? k.tribeCount : 0, 4], ['THREE MYTHS WALKED', k.heroquests, 3], ['250 FAME', k.fame, 250]], hum = k.wardragon;
       V.over = () => { win(100, 60, 568, 268, 'THE ROAD TO THE CROWN'); R.forEach(([t, v, n], j) => { const y = 88 + j * 54, d = v >= n; tx((d ? '★ ' : '') + t, 122, y, d ? C.gold : C.txt); tx(`${v} / ${n}`, 646 - txw(`${v} / ${n}`), y, d ? C.gold : C.dim); rectF(122, y + 26, 524, 12, C.ink); rectF(123, y + 27, 522 * Math.min(1, v / n), 10, d ? C.gold : C.cyan); }); const y = 250; tx('THE WARDRAGON SLEEPS', 122, y, hum < 78 ? C.txt : C.red); tx(`HUM ${hum}`, 646 - txw(`HUM ${hum}`), y, hum < 55 ? C.dim : C.red); rectF(122, y + 26, 524, 12, C.ink); rectF(123, y + 27, 522 * hum / 100, 10, hum < 55 ? C.grn : hum < 78 ? C.gold : C.red); rectF(123 + 522 * .78, y + 23, 2, 18, WHITE); };
       await say(k.canClaimCrown ? 'It is done. Go to the Council Hall and claim it.' : hum >= 55 ? 'The hum is climbing. Raise it past 78 and nobody will be crowned. Shrines, myths and mercy bring it down.' : k.tribeFormed ? 'The tribe is founded. Keep inviting friends from the map, and keep walking.' : `Three Friendly clans and 55 Fame will let you call a moot. You have ${k.friendlyCount} and ${s.fame}.`); V.over = null; }
     if (i === 1) for (let p = 0; p < s.chronicle.length; p++) { const e = s.chronicle[p]; const b = box(); T = null; hint(e.text, `YEAR ${e.year}, ${e.season}`); T.wait = 1; await nextFrame(); while (!(ok() || pressed.b || pressed.down || pressed.up)) await nextFrame(); if (pressed.b) break; if (pressed.up) p = Math.max(-1, p - 2); sfx('page'); }

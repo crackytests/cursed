@@ -273,5 +273,18 @@ for (const seed of [1999, 2026, 7777]) {
   }
 }
 
+// 10. The rules keep their teeth: answers move around, riders tire, old saves meet the new rivals
+{
+  const all = Object.values(MYTH.HEROQUESTS), at = st => st.choices.findIndex(c => c.style === 'myth');
+  check('True myth answer is unmarked and never always in one place', !/Mythic Path/.test(JSON.stringify(MYTH)) && [0, 1, 2, 3].every(i => new Set(all.map(m => at(m.stations[i]))).size > 1));
+  const sim = new KdpSim(11); sim.startFromPreset('preset_signal');
+  sim.launchRaid({ targetId: 'choir', kind: 'cattle', lancers: 20, foot: 40, commanderId: 'kestrel', maneuver: 'ambush' });
+  check('Raiders are tired and the raided clan is on guard', sim.lancersReady() <= 14 && sim.state.neighbors.choir.guard > 0.1);
+  const old = JSON.parse(sim.serialize()); old.version = 1; delete old.ridden; Object.values(old.neighbors).forEach(n => { n.strength = 60; delete n.guard; });
+  const s2 = new KdpSim(1); s2.deserialize(JSON.stringify(old)); const a = s2.state.neighbors.choir.strength; s2.deserialize(s2.serialize());
+  const o = s2.raidOdds({ targetId: 'choir', lancers: 10, foot: 10, commanderId: 'kestrel' });
+  check('Old saves are brought up to the new rules exactly once', a > 60 && s2.state.neighbors.choir.strength === a && o.ours > 0 && o.theirs > 0 && s2.lancersReady() > 0);
+}
+
 console.log(`\nSUMMARY: ${pass} PASS, ${fail} FAIL`);
 if (fail > 0) process.exit(1);
